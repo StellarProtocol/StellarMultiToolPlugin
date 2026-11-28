@@ -41,7 +41,7 @@ public sealed partial class Plugin
         finally { _langInCtor = false; }
         InitInstantDialog();   // shares this window ("NPC dialog" section), not the unlocks' on/off (Plugin.InstantDialog.cs)
         // Id kept from the "Language Unlock" days (saved window rect / layout); only the display title changed.
-        _languageWindow = RegisterWindow("multitool.language", "MultiTool: Language & Text", 6, BuildLanguageRoot());
+        _languageWindow = RegisterWindow("multitool.language", "mt.window.language", 6, BuildLanguageRoot());
     }
 
     private void InitLanguageUnlockCore()

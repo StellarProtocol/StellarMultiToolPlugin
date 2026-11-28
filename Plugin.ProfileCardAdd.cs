@@ -27,7 +27,9 @@ public sealed partial class Plugin
         // Icon baked once, here, on the main thread.
         var icon = BuildPersonPlusPng();
         _cardActions.Add(_services.ProfileCardActions.Register(new ProfileCardActionSpec(
-            "multitool_autoaccept", "Auto-Accept", icon, OnCardAutoAccept)));
+            // The label is captured at registration (the card action has no live label): it follows the language the
+            // game had when MultiTool loaded.
+            "multitool_autoaccept", _loc.T("mt.card.button"), icon, OnCardAutoAccept)));
     }
 
     private void DisposeProfileCardAdd()

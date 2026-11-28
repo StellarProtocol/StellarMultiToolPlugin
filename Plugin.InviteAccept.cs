@@ -81,7 +81,7 @@ public sealed partial class Plugin
         _profile = new InviteProfileResolver(_services);
         _profile.Install();
 
-        _inviteWindow = RegisterWindow("multitool.inviteaccept", "MultiTool: Auto-Accept Invites", 2,
+        _inviteWindow = RegisterWindow("multitool.inviteaccept", "mt.window.autoaccept", 2,
             BuildInviteAcceptRoot(), InviteWindowWidth);
 
         // "Add player…" dialog (hidden window, no launcher tile) — picks a player and opens the per-player dialog for
@@ -160,7 +160,7 @@ public sealed partial class Plugin
     // Header (icon + title + the hub card's live status chips), then the two sections as dark captioned panels.
     private HudElement BuildInviteAcceptRoot() => new ColumnElement(new HudElement[]
     {
-        ToolHeader(AutoAcceptIconPng, "Auto-Accept Invites", InviteStatus()),
+        ToolHeader(AutoAcceptIconPng, "mt.tool.autoaccept", InviteStatus()),
         BuildAcceptModesSection(),
         BuildPlayersSection(),
     }, Gap: 8f);
@@ -169,9 +169,9 @@ public sealed partial class Plugin
     // otherwise), then the roster size — or "all off".
     private HudElement InviteStatus() => new RowElement(new HudElement[]
     {
-        ModeChip("Party",  ChipParty,  () => _invPartyMode),
-        ModeChip("Social", ChipSocial, () => _invIntMode),
-        ModeChip("Leader", ChipJoin,   () => _invLeaderMode),   // the old Join chip's colour
+        ModeChip("mt.aa.party",  ChipParty,  () => _invPartyMode),
+        ModeChip("mt.aa.social", ChipSocial, () => _invIntMode),
+        ModeChip("mt.aa.leader", ChipJoin,   () => _invLeaderMode),   // the old Join chip's colour
         new TextElement(InviteStatusTail, Color: () => MutedColor(), NoWrap: true),
     }, Gap: 4f);
 
@@ -179,33 +179,31 @@ public sealed partial class Plugin
     // card's › arrow and past its edge (worse with three "Everyone"); same chips/colours, shorter words only.
     private HudElement InviteStatusCompact() => new RowElement(new HudElement[]
     {
-        ModeChip("Party",  ChipParty,  () => _invPartyMode,  compact: true),
-        ModeChip("Social", ChipSocial, () => _invIntMode,    compact: true),
-        ModeChip("Leader", ChipJoin,   () => _invLeaderMode, compact: true),
+        ModeChip("mt.aa.party",  ChipParty,  () => _invPartyMode,  compact: true),
+        ModeChip("mt.aa.social", ChipSocial, () => _invIntMode,    compact: true),
+        ModeChip("mt.aa.leader", ChipJoin,   () => _invLeaderMode, compact: true),
         new TextElement(InviteStatusTailCompact, Color: () => MutedColor(), NoWrap: true),
     }, Gap: 4f);
 
-    private int _invTailN = -1;       // cached tail text: polled per frame, rebuilt only when N changes
-    private string _invTailText = "";
-    private int _invTailCompactN = -1;   // the hub card's own cache (separate, so the two tails don't thrash one slot)
-    private string _invTailCompactText = "";
+    // Cached tail texts: polled per frame, rebuilt only when N or the language changes. The hub card has its own cache
+    // (separate, so the two tails don't thrash one slot).
+    private LocByInt? _invTail, _invTailCompact;
+
+    private bool InviteAllOff => _invPartyMode == InviteAutoAccept.ModeOff && _invIntMode == InviteAutoAccept.ModeOff
+                                 && _invLeaderMode == InviteAutoAccept.ModeOff;
 
     private string InviteStatusTail()
     {
-        if (_invPartyMode == InviteAutoAccept.ModeOff && _invIntMode == InviteAutoAccept.ModeOff
-            && _invLeaderMode == InviteAutoAccept.ModeOff) return "· all off";
-        int n = _invRosterView.Count;
-        if (n != _invTailN) { _invTailN = n; _invTailText = n == 1 ? "· 1 player" : $"· {n} players"; }
-        return _invTailText;
+        if (InviteAllOff) return _loc.T("mt.aa.tail.allOff");
+        _invTail ??= new LocByInt(n => n == 1 ? _loc.T("mt.aa.tail.one") : _loc.TFormat("mt.aa.tail.many", n));
+        return _invTail.Get(_langGen, _invRosterView.Count);
     }
 
     private string InviteStatusTailCompact()
     {
-        if (_invPartyMode == InviteAutoAccept.ModeOff && _invIntMode == InviteAutoAccept.ModeOff
-            && _invLeaderMode == InviteAutoAccept.ModeOff) return "· all off";
-        int n = _invRosterView.Count;
-        if (n != _invTailCompactN) { _invTailCompactN = n; _invTailCompactText = "· " + n; }
-        return _invTailCompactText;
+        if (InviteAllOff) return _loc.T("mt.aa.tail.allOff");
+        _invTailCompact ??= new LocByInt(n => "· " + n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return _invTailCompact.Get(_langGen, _invRosterView.Count);
     }
 
     // A 3-state status chip: "<name> · Off|Listed|Everyone", or with compact (the hub card) "<name> · Off|List|All" so
@@ -214,19 +212,33 @@ public sealed partial class Plugin
     // system's colour on a 22% pill of it. Unlike StatusChip it HUGS its label (bubble in a Row, explicit MaxWidth —
     // a MaxWidth-0 bubble under a Conditional caps at 100 px): a fixed width for "Everyone" in all three chips would not
     // fit the hub card. Both states bold at an explicit 12 px (the plain path ignores FontSize) so they size alike
-    // (Stellar-Design-Language "clickable chip" note). Labels prebuilt — nothing is formatted per frame.
+    // (Stellar-Design-Language "clickable chip" note). Labels built once per language — nothing is formatted per frame.
+    // A long translation is capped by MaxWidth and ellipsized.
     private const float ModeChipMaxWidth = 150f;
 
-    private HudElement ModeChip(string name, ColorRgba color, Func<int> mode, bool compact = false)
+    private static readonly string[] ModeKeys        = { "mt.aa.mode.off", "mt.aa.mode.listed",  "mt.aa.mode.everyone" };
+    private static readonly string[] ModeKeysCompact = { "mt.aa.mode.off", "mt.aa.mode.listShort", "mt.aa.mode.allShort" };
+
+    private HudElement ModeChip(string nameKey, ColorRgba color, Func<int> mode, bool compact = false)
     {
-        var labels = compact
-            ? new[] { name + " · Off", name + " · List",   name + " · All" }
-            : new[] { name + " · Off", name + " · Listed", name + " · Everyone" };
+        var keys = compact ? ModeKeysCompact : ModeKeys;
+        var labels = new string[3];
+        int gen = -1;
+        string Label(int m)
+        {
+            if (gen != _langGen)
+            {
+                gen = _langGen;
+                string name = _loc.T(nameKey);
+                for (int i = 0; i < labels.Length; i++) labels[i] = name + " · " + _loc.T(keys[i]);
+            }
+            return labels[m];
+        }
         return new ConditionalElement(() => mode() != InviteAutoAccept.ModeOff,
-            ModeChipPill(new TextElement(() => labels[ClampInviteMode(mode())], Color: () => color, NoWrap: true,
-                    FontSize: 12) { Bold = true }, () => color with { A = 0.22f }),
-            ModeChipPill(new TextElement(() => labels[0], Color: () => MutedColor(), NoWrap: true, FontSize: 12)
-                    { Bold = true }, () => MutedColor() with { A = 0.15f }));
+            ModeChipPill(new TextElement(() => Label(ClampInviteMode(mode())), Color: () => color, NoWrap: true,
+                    FontSize: 12) { Bold = true, Ellipsize = true }, () => color with { A = 0.22f }),
+            ModeChipPill(new TextElement(() => Label(0), Color: () => MutedColor(), NoWrap: true, FontSize: 12)
+                    { Bold = true, Ellipsize = true }, () => MutedColor() with { A = 0.15f }));
     }
 
     // Same strut + padding as ChipPill (24 px tall in both states), minus the fixed-width cell.
@@ -239,34 +251,35 @@ public sealed partial class Plugin
     { FillColorFn = () => Fade(fill()), PaddingX = 6f, PaddingY = 1f, MaxWidth = ModeChipMaxWidth };
 
     // "Accept automatically": one row per system — bold name + muted sub-label, then Off / Listed / Everyone pills.
-    private HudElement BuildAcceptModesSection() => SectionPanel(() => "Accept automatically", null,
-        InviteModeRow("Party", "invites and join requests", () => _invPartyMode, SetInvitePartyMode),
-        InviteModeRow("Social", "co-op emote + ride together", () => _invIntMode, SetInviteIntMode),
-        InviteModeRow("Party leader requests", "a member asks to take over as leader", () => _invLeaderMode,
-            SetInviteLeaderMode));
+    private HudElement BuildAcceptModesSection() => SectionPanel(L("mt.aa.section.accept"), null,
+        InviteModeRow("mt.aa.party", "mt.aa.party.sub", () => _invPartyMode, SetInvitePartyMode),
+        InviteModeRow("mt.aa.social", "mt.aa.social.sub", () => _invIntMode, SetInviteIntMode),
+        InviteModeRow("mt.aa.leaderRequests", "mt.aa.leader.sub", () => _invLeaderMode, SetInviteLeaderMode));
 
-    private HudElement InviteModeRow(string name, string sub, Func<int> get, Action<int> set) => new ColumnElement(
+    // `nameKey` / `subKey` = catalog keys (live labels).
+    private HudElement InviteModeRow(string nameKey, string subKey, Func<int> get, Action<int> set) => new ColumnElement(
         new HudElement[]
         {
             new RowElement(new HudElement[]
             {
-                new TextElement(() => name, Color: () => TextColor(), Emphasis: true, NoWrap: true),
-                new TextElement(() => sub, Color: () => MutedColor(), NoWrap: true),
+                new TextElement(L(nameKey), Color: () => TextColor(), Emphasis: true, NoWrap: true),
+                new TextElement(L(subKey), Color: () => MutedColor(), NoWrap: true),
             }, Gap: 6f),
             new RowElement(new HudElement[]
             {
-                ChoicePill("Off",      () => get() == InviteAutoAccept.ModeOff,      () => set(InviteAutoAccept.ModeOff)),
-                ChoicePill("Listed",   () => get() == InviteAutoAccept.ModeListed,   () => set(InviteAutoAccept.ModeListed)),
-                ChoicePill("Everyone", () => get() == InviteAutoAccept.ModeEveryone, () => set(InviteAutoAccept.ModeEveryone)),
+                ChoicePill(L("mt.aa.mode.off"),      () => get() == InviteAutoAccept.ModeOff,      () => set(InviteAutoAccept.ModeOff)),
+                ChoicePill(L("mt.aa.mode.listed"),   () => get() == InviteAutoAccept.ModeListed,   () => set(InviteAutoAccept.ModeListed)),
+                ChoicePill(L("mt.aa.mode.everyone"), () => get() == InviteAutoAccept.ModeEveryone, () => set(InviteAutoAccept.ModeEveryone)),
             }, Gap: 6f),
         }, Gap: 4f);
 
-    // Toggle capsule + label (no longer used by Auto-Accept itself; the Language window's rows share it).
-    private static HudElement InviteToggleRow(string label, Func<bool> get, Action<bool> set) => new RowElement(
+    // Toggle capsule + label (no longer used by Auto-Accept itself; the Language and Game UI windows' rows share it).
+    // `labelKey` = a catalog key (live label).
+    private HudElement InviteToggleRow(string labelKey, Func<bool> get, Action<bool> set) => new RowElement(
         new HudElement[]
         {
             new ToggleElement(Label: () => "", Get: get, Set: set),
-            new TextElement(() => label),
+            new TextElement(L(labelKey)),
         }, Gap: 6f);
 
     // A roster column only matters while its system is Listed → dim it otherwise (Plugin.InviteAccept.Table.cs).

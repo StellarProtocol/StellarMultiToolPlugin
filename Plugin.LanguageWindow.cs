@@ -29,27 +29,24 @@ public sealed partial class Plugin
 
     private HudElement BuildLanguageRoot() => new ColumnElement(new HudElement[]
     {
-        ToolHeader(LanguageIconPng, "Language & Text", LanguageStatus()),
-        new TextElement(() => "Unlock every language this client ships, and turn off the NPC text animation.",
-            Color: () => (ColorRgba?)MutedColor()),
+        ToolHeader(LanguageIconPng, "mt.tool.language", LanguageStatus()),
+        new TextElement(L("mt.lang.desc"), Color: () => (ColorRgba?)MutedColor()),
 
         // The two unlocks only apply at the next game start; the dialog setting applies live — each panel's hint says which.
-        SectionPanel(() => "Text languages", () => "after restart",
+        SectionPanel(L("mt.lang.text"), L("mt.lang.afterRestart"),
             // Same toggle-row builder as Auto-Accept (Plugin.InviteAccept.cs), so the rows line up across tools.
-            InviteToggleRow("Unlock all text languages", () => _langUnlock, OnLangUnlockToggle),
+            InviteToggleRow("mt.lang.text.toggle", () => _langUnlock, OnLangUnlockToggle),
             new TextElement(() => TextLangStatus().Text, Color: () => (ColorRgba?)TextLangStatus().Color)),
 
-        SectionPanel(() => "Voice languages", () => "after restart",
-            InviteToggleRow("Unlock extra voice languages", () => _voiceUnlock, OnVoiceUnlockToggle),
+        SectionPanel(L("mt.lang.voice"), L("mt.lang.afterRestart"),
+            InviteToggleRow("mt.lang.voice.toggle", () => _voiceUnlock, OnVoiceUnlockToggle),
             new TextElement(() => VoiceLangStatus().Text, Color: () => (ColorRgba?)VoiceLangStatus().Color)),
 
         // Instant Dialog (Plugin.InstantDialog.cs). The toggle stays clickable when unavailable (the setting is kept for
         // a future build that hooks again); only the line below turns into the Caution warning.
-        SectionPanel(() => "NPC dialog", () => "applies now",
-            InviteToggleRow("No text animation", () => _instantDialog, OnInstantDialogToggle),
-            new TextElement(() => InstantDialogPatch.Available
-                    ? "NPC conversation text appears instantly. Off = the game's normal letter-by-letter animation."
-                    : "Unavailable after a game update. The game animates text normally.",
+        SectionPanel(L("mt.lang.dialog"), L("mt.lang.appliesNow"),
+            InviteToggleRow("mt.lang.dialog.toggle", () => _instantDialog, OnInstantDialogToggle),
+            new TextElement(() => _loc.T(InstantDialogPatch.Available ? "mt.lang.dialog.on" : "mt.lang.dialog.unavailable"),
                 Color: () => (ColorRgba?)(InstantDialogPatch.Available ? MutedColor() : ChipCaution))),
     }, Gap: 8f);
 
@@ -57,45 +54,53 @@ public sealed partial class Plugin
     // lit when that unlock actually added languages THIS session, then the count or a restart hint.
     private HudElement LanguageStatus() => new RowElement(new HudElement[]
     {
-        StatusChip("Text",  ChipText,  () => _langUnlockAtBoot  && LanguageUnlockPatch.State      == LanguageUnlockPatch.Outcome.Added),
-        StatusChip("Voice", ChipVoice, () => _voiceUnlockAtBoot && LanguageUnlockPatch.VoiceState == LanguageUnlockPatch.Outcome.Added),
+        StatusChip(L("mt.lang.chip.text"),  ChipText,  () => _langUnlockAtBoot  && LanguageUnlockPatch.State      == LanguageUnlockPatch.Outcome.Added),
+        StatusChip(L("mt.lang.chip.voice"), ChipVoice, () => _voiceUnlockAtBoot && LanguageUnlockPatch.VoiceState == LanguageUnlockPatch.Outcome.Added),
         // Lit only when the setting is on AND the patch actually hooked the game (live — no restart involved).
-        StatusChip("Dialog", ChipDialog, () => _instantDialog && InstantDialogPatch.Available),
+        StatusChip(L("mt.lang.chip.dialog"), ChipDialog, () => _instantDialog && InstantDialogPatch.Available),
         new TextElement(LanguageStatusTail, Color: () => MutedColor(), NoWrap: true),
     }, Gap: 4f);
 
+    // The count-bearing lines are composed once per (count, language): the Funcs are polled every refresh.
+    private LocByInt? _langTailCount, _langTextAdded, _langVoiceAdded;
+
     private string LanguageStatusTail()
     {
-        if (LangRestartPending) return "· restart to apply";
+        if (LangRestartPending) return _loc.T("mt.lang.tail.restart");
         // Shown = the game's final show list (native ∪ ours, lang_exclude already applied) — the real Settings count.
         if (_langUnlockAtBoot && LanguageUnlockPatch.State == LanguageUnlockPatch.Outcome.Added)
-            return $"· {LanguageUnlockPatch.Shown.Length} languages";
+            return (_langTailCount ??= new LocByInt(n => _loc.TFormat("mt.lang.tail.count", n)))
+                .Get(_langGen, LanguageUnlockPatch.Shown.Length);
         return "";
     }
 
     private (string Text, ColorRgba Color) TextLangStatus()
     {
-        if (_langUnlock != _langUnlockAtBoot) return ("Takes effect after restarting the game", LangInfo);
-        if (!_langUnlockAtBoot)               return ("Off. The game's own language list.", MutedColor());
+        if (_langUnlock != _langUnlockAtBoot) return (_loc.T("mt.lang.restartNeeded"), LangInfo);
+        if (!_langUnlockAtBoot)               return (_loc.T("mt.lang.text.off"), MutedColor());
         return LanguageUnlockPatch.State switch
         {
-            LanguageUnlockPatch.Outcome.Added        => ($"{LanguageUnlockPatch.Shown.Length} languages available. Choose in Settings > Language.", StatusOn),
-            LanguageUnlockPatch.Outcome.NothingToAdd => ("All languages already available on this client", LangInfo),
-            LanguageUnlockPatch.Outcome.NoData       => ("No extra language data on this client", LangErr),
+            LanguageUnlockPatch.Outcome.Added        => ((_langTextAdded ??= new LocByInt(n => _loc.TFormat("mt.lang.text.added", n)))
+                                                            .Get(_langGen, LanguageUnlockPatch.Shown.Length), StatusOn),
+            LanguageUnlockPatch.Outcome.NothingToAdd => (_loc.T("mt.lang.text.nothing"), LangInfo),
+            LanguageUnlockPatch.Outcome.NoData       => (_loc.T("mt.lang.text.noData"), LangErr),
             // CheckFailed, and Unknown (patch install failed / show list never read). Detail is in our log.
-            _                                        => ("Couldn't read this client's language data.", LangErr),
+            _                                        => (_loc.T("mt.lang.text.failed"), LangErr),
         };
     }
 
     private (string Text, ColorRgba Color) VoiceLangStatus()
     {
-        if (_voiceUnlock != _voiceUnlockAtBoot) return ("Takes effect after restarting the game", LangInfo);
-        if (!_voiceUnlockAtBoot)                return ("Off. The game's own voice list.", MutedColor());
+        if (_voiceUnlock != _voiceUnlockAtBoot) return (_loc.T("mt.lang.restartNeeded"), LangInfo);
+        if (!_voiceUnlockAtBoot)                return (_loc.T("mt.lang.voice.off"), MutedColor());
         return LanguageUnlockPatch.VoiceState switch
         {
-            LanguageUnlockPatch.Outcome.Added        => ($"{string.Join(", ", LanguageUnlockPatch.VoiceUnlockedNames)} voice added. Choose in Settings > Language.", StatusOn),
-            LanguageUnlockPatch.Outcome.NothingToAdd => ("No extra voice on this client", LangInfo),
-            _                                        => ("Couldn't read this client's voice data.", LangErr),
+            // The voice names are the game's own (left as the client spells them); the list is fixed for the session.
+            LanguageUnlockPatch.Outcome.Added        => ((_langVoiceAdded ??= new LocByInt(_ =>
+                                                            _loc.TFormat("mt.lang.voice.added", string.Join(", ", LanguageUnlockPatch.VoiceUnlockedNames))))
+                                                            .Get(_langGen, LanguageUnlockPatch.VoiceUnlockedNames.Length), StatusOn),
+            LanguageUnlockPatch.Outcome.NothingToAdd => (_loc.T("mt.lang.voice.nothing"), LangInfo),
+            _                                        => (_loc.T("mt.lang.voice.failed"), LangErr),
         };
     }
 

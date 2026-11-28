@@ -12,10 +12,11 @@ namespace Stellar.MultiTool;
 //   then the help text in one raised tile, 360 px wide.
 // No framework title bar (the header carries the title and the close); with ShowTitleBar = false the whole frame is the
 // drag handle. Re-clicking the open "?" closes it, and so does closing the window it belongs to (_tipOwner).
-// Content is registered by key at build time (HelpDot).
+// Content is registered by key at build time (HelpDot) as catalog KEYS, not text, so an open popover follows a live
+// language switch too (Stellar-Design-Language "localized-plugin kit").
 public sealed partial class Plugin
 {
-    private readonly Dictionary<string, (string Title, string Body, string Section)> _helpEntries = new();
+    private readonly Dictionary<string, (string TitleKey, string BodyKey, string SectionKey)> _helpEntries = new();
     private readonly Dictionary<string, HoverFlag> _helpHover = new();
 
     private IWindowControl _tipWindow = null!;
@@ -40,10 +41,11 @@ public sealed partial class Plugin
     }
 
     // Registers help content for `key` and returns its "?". Append it as the LAST child of a row so the "?"s line up in
-    // the panel's right-edge column. `section` = the panel caption, shown in the popover subtitle.
-    private HudElement HelpDot(string key, string section, string title, string body)
+    // the panel's right-edge column. `sectionKey` = the panel caption's key, shown in the popover subtitle. All three are
+    // catalog keys, resolved when the popover draws.
+    private HudElement HelpDot(string key, string sectionKey, string titleKey, string bodyKey)
     {
-        _helpEntries[key] = (title, body, section);
+        _helpEntries[key] = (titleKey, bodyKey, sectionKey);
         var hover = _helpHover[key] = new HoverFlag();
         return new BubbleElement(new SelectableElement(
             new RowElement(new HudElement[]
@@ -110,11 +112,24 @@ public sealed partial class Plugin
         if (_tipWindow.IsShown) _tipWindow.SetRect(_tipRect);
     }
 
-    private string TipTitle() => _helpEntries.TryGetValue(_tipKey, out var e) ? e.Title : "";
-    private string TipBody()  => _helpEntries.TryGetValue(_tipKey, out var e) ? e.Body  : "";
-    private string TipSubtitle() => _helpEntries.TryGetValue(_tipKey, out var e) && e.Section.Length > 0
-        ? (e.Section + " · Help").ToUpperInvariant()
-        : "HELP";
+    private string TipTitle() => _helpEntries.TryGetValue(_tipKey, out var e) ? _loc.T(e.TitleKey) : "";
+    private string TipBody()  => _helpEntries.TryGetValue(_tipKey, out var e) ? _loc.T(e.BodyKey)  : "";
+
+    // "<SECTION> · HELP", composed + upper-cased once per (entry, language) — the Func is polled while the popover shows.
+    private string? _tipSubKey;
+    private int _tipSubGen = -1;
+    private string _tipSubText = "";
+
+    private string TipSubtitle()
+    {
+        if (ReferenceEquals(_tipKey, _tipSubKey) && _tipSubGen == _langGen) return _tipSubText;
+        _tipSubKey = _tipKey;
+        _tipSubGen = _langGen;
+        _tipSubText = (_helpEntries.TryGetValue(_tipKey, out var e) && e.SectionKey.Length > 0
+            ? _loc.TFormat("mt.help.subtitle", _loc.T(e.SectionKey))
+            : _loc.T("mt.help.title")).ToUpperInvariant();
+        return _tipSubText;
+    }
 
     private IWindowControl RegisterTipWindow()
     {
@@ -122,7 +137,7 @@ public sealed partial class Plugin
         w = _services.Windows.Register(new WindowRegistration(
             Spec: new WindowSpec(
                 Id:          "multitool.helptip",
-                Title:       "Help",
+                Title:       _loc.T("mt.help.title"),   // no title bar (ShowTitleBar = false); kept for the chrome
                 // A constant (not ScreenWidth-derived; see RegisterWindow). Every open re-anchors it under its "?".
                 DefaultRect: new WindowRect(2540f - TipWidth, 20f, TipWidth, 0f),
                 Category:    WindowCategory.Tools,

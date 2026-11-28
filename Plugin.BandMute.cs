@@ -23,8 +23,20 @@ public sealed partial class Plugin
 
     private const float BandMuteTickInterval = 1.0f;
 
-    // Mode dropdown: index 0 = Blacklist (default), index 1 = Whitelist — maps to _bandMuteAll false/true.
-    private static readonly string[] BandMuteModeOptions = { "Blacklist", "Whitelist" };
+    // Mode dropdown: index 0 = Blacklist (default), index 1 = Whitelist — maps to _bandMuteAll false/true. The options
+    // array is rebuilt only on a language switch (the Options Func is polled).
+    private string[] _bandMuteModeOptions = Array.Empty<string>();
+    private int _bandMuteModeGen = -1;
+
+    private string[] BandMuteModeOptions()
+    {
+        if (_bandMuteModeGen != _langGen)
+        {
+            _bandMuteModeGen = _langGen;
+            _bandMuteModeOptions = new[] { _loc.T("mt.bandmute.mode.blacklist"), _loc.T("mt.bandmute.mode.whitelist") };
+        }
+        return _bandMuteModeOptions;
+    }
 
     // ── setup (absorbed from the host plugin's ctor/Dispose) ──────────────────────────────────────────────────────
     // Config is restored BEFORE the patch goes live so a persisted rule set is already in force the first time a
@@ -60,7 +72,7 @@ public sealed partial class Plugin
         _services.Log.Info($"[MultiTool] name resolver: {PlayerNameResolver.Status()}");
         _services.Framework.Update += OnBandMuteUpdate;
 
-        _bandMuteWindow = RegisterWindow("multitool.bandmute", "MultiTool: Band Mute", 1, BuildBandMuteRoot());
+        _bandMuteWindow = RegisterWindow("multitool.bandmute", "mt.window.bandmute", 1, BuildBandMuteRoot());
     }
 
     private void DisposeBandMute()
@@ -97,22 +109,22 @@ public sealed partial class Plugin
     // The empty-list wording lives in the panel caption's right-hand hint.
     private HudElement BuildBandMuteRoot() => new ColumnElement(new HudElement[]
     {
-        ToolHeader(BandMuteIconPng, "Mute Instruments", BandMuteStatus()),
-        new TextElement(() => "Silences their notes only. The performer, their animation and nameplate are untouched.",
+        ToolHeader(BandMuteIconPng, "mt.tool.bandmute", BandMuteStatus()),
+        new TextElement(L("mt.bandmute.desc"),
             Color: () => (ColorRgba?)_services.Theme.Colors.TextMuted),
 
         SectionPanel(null, null,
             new RowElement(new HudElement[]
             {
                 new ToggleElement(Label: () => "", Get: () => _bandMuteEnabled, Set: OnBandMuteToggle),
-                new TextElement(() => "Enable"),
+                new TextElement(L("mt.bandmute.enable")),
                 new SpacerElement(0f),   // flexible: Mode + dropdown right-aligned on the same row
                 // Blacklist (default) = mute only the listed players; Whitelist = mute everyone EXCEPT the listed
                 // players. index 0/1 maps to _bandMuteAll false/true, routed through the existing toggle handler.
-                new TextElement(() => "Mode"),
+                new TextElement(L("mt.bandmute.mode")),
                 new DropdownElement(
                     Selected: () => _bandMuteAll ? 1 : 0,
-                    Options:  () => BandMuteModeOptions,
+                    Options:  BandMuteModeOptions,
                     OnSelect: i => OnBandMuteAllToggle(i == 1),
                     Width:    140f)
                 {
@@ -121,23 +133,22 @@ public sealed partial class Plugin
             }, Gap: 6f)),
 
         // ── who is audible right now ──
-        SectionPanel(() => "Hearing now",
-            () => MuteHeard().Count == 0
-                ? "nobody yet, stand near a performer"
-                : $"click to {(_bandMuteAll ? "allow" : "mute")}",
+        SectionPanel(L("mt.bandmute.hearing"),
+            () => _loc.T(MuteHeard().Count == 0 ? "mt.bandmute.hearing.empty"
+                : _bandMuteAll ? "mt.bandmute.hearing.clickAllow" : "mt.bandmute.hearing.clickMute"),
             new VirtualListElement(
                 Count:     () => MuteHeard().Count,
                 RowHeight: 22f,
                 Pool:      BuildMuteHeardPool(),
                 OnWindow:  first => _muteHeardFirst = first,
                 Height:    132f),
-            NeutralButton(() => "Clear heard list", InstrumentMutePatch.ForgetAll)),
+            NeutralButton(L("mt.bandmute.clearHeard"), InstrumentMutePatch.ForgetAll)),
 
         // ── the durable rule set ──
-        SectionPanel(() => $"{(_bandMuteAll ? "Allowed" : "Muted")} ({InstrumentMutePatch.Picks().Count})",
-            () => InstrumentMutePatch.Picks().Count == 0
-                ? (_bandMuteAll ? "empty, everyone is muted" : "empty")
-                : "click to remove",
+        SectionPanel(BandMutePicksCaption,
+            () => _loc.T(InstrumentMutePatch.Picks().Count == 0
+                ? (_bandMuteAll ? "mt.bandmute.list.emptyAll" : "mt.bandmute.list.empty")
+                : "mt.bandmute.list.clickRemove"),
             new VirtualListElement(
                 Count:     () => InstrumentMutePatch.Picks().Count,
                 RowHeight: 22f,
@@ -145,18 +156,31 @@ public sealed partial class Plugin
                 OnWindow:  first => _mutePickFirst = first,
                 Height:    110f),
             // Live label (mode-dependent); full panel width, so the Bubble's width never follows the label.
-            NeutralButton(() => _bandMuteAll ? "Clear allow-list" : "Unmute all", ClearBandMutePicks)),
+            NeutralButton(() => _loc.T(_bandMuteAll ? "mt.bandmute.clearAllow" : "mt.bandmute.unmuteAll"), ClearBandMutePicks)),
     }, Gap: 8f);
 
     // Live status line, shared by the hub card and this window's header (one builder → they can't drift).
     private HudElement BandMuteStatus() => new TextElement(BandMuteStatusText,
         Color: () => _bandMuteEnabled ? StatusOn : MutedColor(), NoWrap: true);
 
+    // Composed strings cached on (state, language): both Funcs are polled every refresh. Key = count × 2 + mode bit.
+    private LocByInt? _bandMuteStatusCache, _bandMutePicksCaption;
+
     private string BandMuteStatusText()
     {
-        if (!_bandMuteEnabled) return "Off · everyone audible";
-        int n = InstrumentMutePatch.Picks().Count;
-        return _bandMuteAll ? $"On · all muted except {n}" : $"On · {n} muted";
+        if (!_bandMuteEnabled) return _loc.T("mt.bandmute.status.off");
+        _bandMuteStatusCache ??= new LocByInt(k => (k & 1) != 0
+            ? _loc.TFormat("mt.bandmute.status.allExcept", k >> 1)
+            : _loc.TFormat("mt.bandmute.status.muted", k >> 1));
+        return _bandMuteStatusCache.Get(_langGen, InstrumentMutePatch.Picks().Count * 2 + (_bandMuteAll ? 1 : 0));
+    }
+
+    // "Muted (N)" / "Allowed (N)" (upper-cased by SectionPanel).
+    private string BandMutePicksCaption()
+    {
+        _bandMutePicksCaption ??= new LocByInt(k =>
+            _loc.TFormat((k & 1) != 0 ? "mt.bandmute.allowed" : "mt.bandmute.muted", k >> 1));
+        return _bandMutePicksCaption.Get(_langGen, InstrumentMutePatch.Picks().Count * 2 + (_bandMuteAll ? 1 : 0));
     }
 
     // ── toggles ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -238,6 +262,23 @@ public sealed partial class Plugin
         SaveBandMutePicks();
     }
 
+    // Per pool slot: the last composed row and what it was built from, so a poll of an unchanged row (same performer,
+    // count, age bucket and language) hands back the same string instead of formatting one per frame.
+    private sealed class HeardRowCache
+    {
+        public long Uuid; public string? Name; public bool Muted; public int Count, When, Gen = -1;
+        public string Text = "";
+    }
+
+    private readonly HeardRowCache[] _muteHeardRows = NewHeardRowCaches();
+
+    private static HeardRowCache[] NewHeardRowCaches()
+    {
+        var a = new HeardRowCache[MutePoolSize];
+        for (int i = 0; i < a.Length; i++) a[i] = new HeardRowCache();
+        return a;
+    }
+
     private string MuteHeardLabel(int slot)
     {
         var list = MuteHeard();
@@ -245,11 +286,23 @@ public sealed partial class Plugin
         if (i < 0 || i >= list.Count) return "";
 
         var    p     = list[i];
-        string name  = p.Name.Length > 0 ? p.Name : $"#{p.Uuid}";
         bool   muted = _bandMuteEnabled && InstrumentMutePatch.IsMuted(p.Uuid);
+        int    count = muted ? p.Blocked : p.Notes;
         double age   = (DateTime.UtcNow - p.LastHeardUtc).TotalSeconds;
-        string when  = age < 2 ? "playing" : age < 90 ? $"{age:F0}s" : $"{age / 60:F0}m";
-        return $"{(muted ? "x" : "♪")} {name}   {(muted ? $"muted {p.Blocked}" : $"{p.Notes} notes")}   {when}";
+        // Age bucket: -1 = playing, 2..89 = seconds, 1000 + n = minutes (so seconds and minutes never collide).
+        int    when  = age < 2 ? -1 : age < 90 ? (int)Math.Round(age) : 1000 + (int)Math.Round(age / 60);
+        var c = _muteHeardRows[slot];
+        if (c.Gen == _langGen && c.Uuid == p.Uuid && ReferenceEquals(c.Name, p.Name) && c.Muted == muted
+            && c.Count == count && c.When == when) return c.Text;
+        c.Gen = _langGen; c.Uuid = p.Uuid; c.Name = p.Name; c.Muted = muted; c.Count = count; c.When = when;
+
+        string name     = p.Name.Length > 0 ? p.Name : $"#{p.Uuid}";
+        string whenText = when < 0 ? _loc.T("mt.bandmute.row.playing")
+                        : when < 1000 ? _loc.TFormat("mt.bandmute.row.seconds", when)
+                        : _loc.TFormat("mt.bandmute.row.minutes", when - 1000);
+        string what     = _loc.TFormat(muted ? "mt.bandmute.row.muted" : "mt.bandmute.row.notes", count);
+        c.Text = (muted ? "x " : "♪ ") + name + "   " + what + "   " + whenText;
+        return c.Text;
     }
 
     private ColorRgba? MuteHeardColor(int slot)
@@ -290,17 +343,25 @@ public sealed partial class Plugin
         SaveBandMutePicks();
     }
 
+    // Per pool slot, like the heard rows: rebuilt only when the pick, its name or the language changes.
+    private readonly (long Uuid, string? Name, int Gen, string? Text)[] _mutePickRows =
+        new (long, string?, int, string?)[PickPoolSize];
+
     private string MutePickLabel(int slot)
     {
         var picks = InstrumentMutePatch.Picks();
         int i = _mutePickFirst + slot;
         if (i < 0 || i >= picks.Count) return "";
 
-        var    pick = picks[i];
+        var pick = picks[i];
+        ref var c = ref _mutePickRows[slot];
+        if (c.Text != null && c.Gen == _langGen && c.Uuid == pick.Uuid && ReferenceEquals(c.Name, pick.Name)) return c.Text;
         string name = pick.Name.Length > 0 ? pick.Name : $"#{pick.Uuid}";
         // Flag entries that can't act yet: a name-only pick (uuid 0, from an older config) does nothing until that
         // player's name resolves, so it's worth showing rather than looking like an active rule.
-        string note = pick.Uuid == 0 ? "  (by name — waiting)" : "";
-        return $"{name}{note}";   // no "− " prefix any more: the row's trailing ✕ is the remove cue
+        // No "− " prefix any more: the row's trailing ✕ is the remove cue.
+        string text = pick.Uuid == 0 ? name + "  " + _loc.T("mt.bandmute.pick.waiting") : name;
+        c = (pick.Uuid, pick.Name, _langGen, text);
+        return text;
     }
 }

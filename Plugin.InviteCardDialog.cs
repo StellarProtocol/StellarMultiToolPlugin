@@ -32,7 +32,7 @@ public sealed partial class Plugin
     // removes it); DisposeInviteCardDialog only drops a still-pending re-centre tick.
     private void InitInviteCardDialog()
     {
-        _invCardWindow = RegisterWindow("multitool.invitecard", "MultiTool: Auto-Accept Player", 4,
+        _invCardWindow = RegisterWindow("multitool.invitecard", "mt.window.player", 4,
             BuildInviteCardRoot());
         _invCardCenter = new WindowCenterer(_services.Framework, _invCardWindow, (cw, ch) => _invCardTarget(cw, ch));
     }
@@ -67,21 +67,21 @@ public sealed partial class Plugin
     {
         return new ColumnElement(new HudElement[]
         {
-            ToolHeader(AutoAcceptIconPng, InviteCardName, MutedLine(() => $"UID {_invCardUid} · on your list")),
+            ToolHeader(AutoAcceptIconPng, InviteCardName, MutedLine(InviteCardSubtitle)),
 
-            SectionPanel(() => "Auto-accept from this player", null,
+            SectionPanel(L("mt.card.section"), null,
                 new RowElement(new HudElement[]
                 {
                     new ToggleElement(Label: () => "", Get: () => InParty(_invCardUid),
                         Set: on => SetInviteSwitch(_invCardUid, InviteCol.Party, on)),
-                    new TextElement(() => "Party invites and join requests"),
+                    new TextElement(L("mt.card.party")),
                 }, Gap: 6f),
 
                 new RowElement(new HudElement[]
                 {
                     new ToggleElement(Label: () => "", Get: () => InSocial(_invCardUid),
                         Set: on => SetInviteSwitch(_invCardUid, InviteCol.Social, on)),
-                    new TextElement(() => "Social invites (co-op emote + ride together)"),
+                    new TextElement(L("mt.card.social")),
                 }, Gap: 6f),
 
                 // Leader = the per-player flag the roster table's Leader column edits (same SetInviteSwitch path).
@@ -89,10 +89,16 @@ public sealed partial class Plugin
                 {
                     new ToggleElement(Label: () => "", Get: () => InLeader(_invCardUid),
                         Set: on => SetInviteSwitch(_invCardUid, InviteCol.Leader, on)),
-                    new TextElement(() => "Party leader requests"),
+                    new TextElement(L("mt.aa.leaderRequests")),
                 }, Gap: 6f)),
 
-            NeutralButton(() => "Close", CloseInviteCardDialog),
+            NeutralButton(L("mt.common.close"), CloseInviteCardDialog),
         }, Gap: 8f);
     }
+
+    // "UID <uid> · on your list", cached on (uid instance, language) — polled while the dialog shows.
+    private LocByRef? _invCardSub;
+
+    private string InviteCardSubtitle() =>
+        (_invCardSub ??= new LocByRef((u, _) => _loc.TFormat("mt.card.subtitle", u))).Get(_langGen, _invCardUid, 0);
 }

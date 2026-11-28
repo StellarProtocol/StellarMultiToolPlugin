@@ -32,6 +32,16 @@
     <EmbeddedResource Include="Resources/icon-gameui.png" LogicalName="Stellar.MultiTool.icon-gameui.png" />
   </ItemGroup>
 
+  <!-- UI text catalogs (Plugin.Loc.cs). The framework auto-discovers Stellar.<AssemblyName>.Lang.<locale>.json. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Lang/en.json"  LogicalName="Stellar.MultiTool.Lang.en.json" />
+    <EmbeddedResource Include="Lang/ja.json"  LogicalName="Stellar.MultiTool.Lang.ja.json" />
+    <EmbeddedResource Include="Lang/ko.json"  LogicalName="Stellar.MultiTool.Lang.ko.json" />
+    <EmbeddedResource Include="Lang/th.json"  LogicalName="Stellar.MultiTool.Lang.th.json" />
+    <EmbeddedResource Include="Lang/id.json"  LogicalName="Stellar.MultiTool.Lang.id.json" />
+    <EmbeddedResource Include="Lang/fil.json" LogicalName="Stellar.MultiTool.Lang.fil.json" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Remove="resources/**" />
   </ItemGroup>

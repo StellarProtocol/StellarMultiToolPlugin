@@ -17,7 +17,7 @@ public sealed partial class Plugin
 
     private sealed class HubTool
     {
-        public string               Title    = "";
+        public Func<string>         Title    = () => "";   // live catalog label (L(key))
         public Func<byte[]?>        Icon     = () => null;
         public Func<HudElement>     Status   = null!;   // the same builder the tool window's header uses
         public IWindowControl       Window   = null!;
@@ -47,18 +47,18 @@ public sealed partial class Plugin
 
     private void BuildHubTools()
     {
-        AddHubTool("Mute Instruments",    BandMuteIconPng,   BandMuteStatus,   _bandMuteWindow);
-        AddHubTool("Auto-Accept Invites", AutoAcceptIconPng, InviteStatusCompact, _inviteWindow);
-        AddHubTool("Language & Text",     LanguageIconPng,   LanguageStatus,   _languageWindow);
-        AddHubTool("Performance",         PerformanceIconPng, PerformanceHubStatus, _effectWindow);
-        AddHubTool("Power Saving",        PowerSaveIconPng,  PowerSaveStatus,  _powerSaveWindow);
-        AddHubTool("Game UI Tweaks",      GameUiIconPng, GameUiStatus,     _rewardPopupWindow);
+        AddHubTool("mt.tool.bandmute",    BandMuteIconPng,   BandMuteStatus,   _bandMuteWindow);
+        AddHubTool("mt.tool.autoaccept",  AutoAcceptIconPng, InviteStatusCompact, _inviteWindow);
+        AddHubTool("mt.tool.language",    LanguageIconPng,   LanguageStatus,   _languageWindow);
+        AddHubTool("mt.tool.performance", PerformanceIconPng, PerformanceHubStatus, _effectWindow);
+        AddHubTool("mt.tool.powersave",   PowerSaveIconPng,  PowerSaveStatus,  _powerSaveWindow);
+        AddHubTool("mt.tool.gameui",      GameUiIconPng, GameUiStatus,     _rewardPopupWindow);
     }
 
-    private void AddHubTool(string title, Func<byte[]?> icon, Func<HudElement> status, IWindowControl window) =>
+    private void AddHubTool(string titleKey, Func<byte[]?> icon, Func<HudElement> status, IWindowControl window) =>
         _hubTools.Add(new HubTool
         {
-            Title = title, Icon = icon, Status = status, Window = window,
+            Title = L(titleKey), Icon = icon, Status = status, Window = window,
             Centerer = new WindowCenterer(_services.Framework, window, HubWindowCentre),
         });
 
@@ -115,7 +115,7 @@ public sealed partial class Plugin
             IconBox(t.Icon, ToolIconSize),
             new ColumnElement(new HudElement[]
             {
-                new TextElement(() => t.Title, Color: () => TextColor(), Emphasis: true, NoWrap: true),
+                new TextElement(t.Title, Color: () => TextColor(), Emphasis: true, NoWrap: true),
                 t.Status(),
             }, Gap: 2f),
             new SpacerElement(0f),   // flexible: pushes the chevron to the right edge

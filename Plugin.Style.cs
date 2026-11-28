@@ -142,9 +142,9 @@ public sealed partial class Plugin
         Width: size);
 
     // Tool title block: icon + bold title over the tool's live status line. The hub card and the tool window both
-    // build their status from the SAME builder method, so the two can't drift.
-    private HudElement ToolHeader(Func<byte[]?> icon, string title, HudElement status) =>
-        ToolHeader(icon, () => title, status);
+    // build their status from the SAME builder method, so the two can't drift. `titleKey` = a catalog key (live).
+    private HudElement ToolHeader(Func<byte[]?> icon, string titleKey, HudElement status) =>
+        ToolHeader(icon, L(titleKey), status);
 
     // Live-title variant (the per-player dialog's name, which upgrades from the uid once it resolves).
     private HudElement ToolHeader(Func<byte[]?> icon, Func<string> title, HudElement status) => new RowElement(
@@ -208,8 +208,9 @@ public sealed partial class Plugin
         new HudElement[]
         {
             new SpacerElement(PillPadX, PillStrutHeight),
+            // A fixed label box (pairs, "Add", "Search") ellipsizes a translation that outgrows it instead of widening.
             new TextElement(label, Color: () => text(), Width: width, Align: TextAlign.Center, NoWrap: true,
-                FontSize: 13) { Bold = true },
+                FontSize: 13) { Bold = true, Ellipsize = width > 0f },
             new SpacerElement(PillPadX, PillStrutHeight),
         }, Gap: 0.01f, Justify: RowJustify.Center);
 
@@ -248,17 +249,21 @@ public sealed partial class Plugin
     // hint (live), then the children. The Bubble sits directly in the window Column, which force-expands its width → it
     // FILLS the window width instead of hugging (the hug only happens inside a Row), and its padded VLG stretches the
     // inner Column (lists, full-width buttons) to the panel's inner width.
+    // The caption is upper-cased through Upper (Plugin.Loc.cs): once per language / caption change, not per refresh.
     private HudElement SectionPanel(Func<string>? caption, Func<string>? hint, params HudElement[] children)
     {
         var items = new List<HudElement>(children.Length + 1);
         if (caption != null || hint != null)
+        {
+            var upper = caption != null ? Upper(caption) : null;
             items.Add(new RowElement(new HudElement[]
             {
-                new TextElement(() => caption?.Invoke().ToUpperInvariant() ?? "",
+                new TextElement(() => upper?.Invoke() ?? "",
                     Color: () => MutedColor(), NoWrap: true, FontSize: 12) { Bold = true },
                 new SpacerElement(0f),   // flexible: pushes the hint to the right edge
                 new TextElement(() => hint?.Invoke() ?? "", Color: () => MutedColor(), NoWrap: true),
             }, Gap: 6f));
+        }
         items.AddRange(children);
         return new BubbleElement(new ColumnElement(items, Gap: 6f))
         {
@@ -269,11 +274,13 @@ public sealed partial class Plugin
     // An on/off status chip. On = bold text in the chip's fixed (semantic) colour on a ~22% pill of it; off = MenuMuted
     // text on a faint MenuMuted pill (live). Two complete pills (bold can't be toggled live) swapped by a Conditional
     // wrapping the WHOLE pill — never a Conditional inside a bubble's measured child (the bubble re-hug gotcha) — each in
-    // the same fixed-width cell.
-    private HudElement StatusChip(string label, ColorRgba color, Func<bool> on) => new ConditionalElement(on,
-        ChipPill(new TextElement(() => label, Color: () => color, Align: TextAlign.Center, NoWrap: true) { Bold = true },
+    // the same fixed-width cell. The label is live (a catalog Func) and ellipsizes if a translation outgrows the 64 px chip.
+    private HudElement StatusChip(Func<string> label, ColorRgba color, Func<bool> on) => new ConditionalElement(on,
+        ChipPill(new TextElement(label, Color: () => color, Align: TextAlign.Center, NoWrap: true)
+                    { Bold = true, Ellipsize = true },
                  () => color with { A = 0.22f }),
-        ChipPill(new TextElement(() => label, Color: () => MutedColor(), Align: TextAlign.Center, NoWrap: true),
+        ChipPill(new TextElement(label, Color: () => MutedColor(), Align: TextAlign.Center, NoWrap: true)
+                    { Ellipsize = true },
                  () => MutedColor() with { A = 0.15f }));
 
     // The fixed-width cell caps the bubble at ChipWidth (MaxWidth 0 = parent width) and stretches it to exactly that,

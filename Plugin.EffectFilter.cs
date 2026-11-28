@@ -66,7 +66,7 @@ public sealed partial class Plugin
 
         // The help popover first: the window's "?" fill funcs read _tipWindow.
         InitHelpTip();
-        _effectWindow = RegisterWindow("multitool.effectfilter", "Performance", 4, BuildEffectFilterRoot(),
+        _effectWindow = RegisterWindow("multitool.effectfilter", "mt.tool.performance", 4, BuildEffectFilterRoot(),
             EffWindowWidth);
         _tipOwner = _effectWindow;
     }
@@ -265,38 +265,48 @@ public sealed partial class Plugin
     // The party throttle is really installed right now (and the scope still allows it).
     private bool PtShowsActive => _ptOn && _ptActive && EffInScope;
 
-    // Hub card: which features are switched on (scope and live counts live in the window header). Constant strings.
-    private string PerfHubStatusText() =>
-        EffAnyHide ? (_ptOn ? "Effects on · party list reduced" : "Effects on")
-                   : (_ptOn ? "Party list reduced" : "Off");
+    // Hub card: which features are switched on (scope and live counts live in the window header). Catalog strings.
+    private string PerfHubStatusText() => _loc.T(
+        EffAnyHide ? (_ptOn ? "mt.perf.hub.both" : "mt.perf.hub.effects")
+                   : (_ptOn ? "mt.perf.hub.party" : "mt.common.off"));
 
     private string PerfWindowStatusText()
     {
         bool eff = EffAnyHide;
-        if (!eff && !_ptOn) return "Off · all effects shown";
-        if (!EffInScope) return "On · waiting for a dungeon";
+        if (!eff && !_ptOn) return _loc.T("mt.perf.st.off");
+        if (!EffInScope) return _loc.T("mt.perf.st.waiting");
         int party = PtShowsActive ? _ptRate : 0;   // 0 = no party part in the line
         if (eff && !EffectFilterPatch.HardFailed) return EffHidText(party);
-        if (party == 5)  return eff ? "On · effects unavailable · party list 5 / sec"  : "On · party list 5 / sec";
-        if (party == 10) return eff ? "On · effects unavailable · party list 10 / sec" : "On · party list 10 / sec";
-        if (eff) return "On · not available in this game version";   // effects failed, party off / not up
-        return _ptFailed ? "On · party list not available" : "On · party list starting";
+        if (party == 5 || party == 10) return EffPartyLine(eff, party);
+        if (eff) return _loc.T("mt.perf.st.unavailable");   // effects failed, party off / not up
+        return _loc.T(_ptFailed ? "mt.perf.st.partyUnavailable" : "mt.perf.st.partyStarting");
     }
 
-    // Rebuilt only when the count or the party part changes (the status Func is polled every refresh while shown).
-    private int _effStatusN = -1, _effStatusParty = -1;
+    // "On · (effects unavailable ·) party list N / sec" — composed once per (case, language). Key = rate × 2 + eff bit.
+    private LocByInt? _effPartyLine;
+
+    private string EffPartyLine(bool eff, int party) =>
+        (_effPartyLine ??= new LocByInt(k => _loc.TFormat((k & 1) != 0 ? "mt.perf.st.effUnavailParty" : "mt.perf.st.party",
+            _loc.T((k >> 1) == 5 ? "mt.perf.rate5" : "mt.perf.rate10"))))
+        .Get(_langGen, party * 2 + (eff ? 1 : 0));
+
+    // Rebuilt only when the count, the party part or the language changes (the status Func is polled every refresh
+    // while shown).
+    private int _effStatusN = -1, _effStatusParty = -1, _effStatusGen = -1;
     private string _effStatusText = "";
 
     private string EffHidText(int party)
     {
         int n = EffectFilterPatch.HiddenThisFight;
-        if (n == _effStatusN && party == _effStatusParty) return _effStatusText;
+        if (n == _effStatusN && party == _effStatusParty && _effStatusGen == _langGen) return _effStatusText;
         _effStatusN = n;
         _effStatusParty = party;
-        string count = "On · hid " + n.ToString("N0", CultureInfo.InvariantCulture);
+        _effStatusGen = _langGen;
+        string count = n.ToString("N0", CultureInfo.InvariantCulture);
         _effStatusText = party == 0
-            ? count + (n == 1 ? " effect this fight" : " effects this fight")
-            : count + (n == 1 ? " effect · party list " : " effects · party list ") + (party == 5 ? "5 / sec" : "10 / sec");
+            ? _loc.TFormat(n == 1 ? "mt.perf.st.hidOne" : "mt.perf.st.hidMany", count)
+            : _loc.TFormat(n == 1 ? "mt.perf.st.hidOneParty" : "mt.perf.st.hidManyParty", count,
+                _loc.T(party == 5 ? "mt.perf.rate5" : "mt.perf.rate10"));
         return _effStatusText;
     }
 }
