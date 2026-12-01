@@ -109,23 +109,35 @@ public sealed partial class Plugin
     // with the window opacity). Bubble fill, sitting directly in the Column → full width, around a SelectableElement row, so the
     // selectable's default hover wash covers the whole card. Bubble OUTSIDE the selectable on purpose: a bubble wrapped
     // IN a selectable gets a full-width chip painted behind it (WindowBuilder-Patterns.md §BubbleElement).
-    private HudElement HubCard(HubTool t) => new BubbleElement(new SelectableElement(
-        new RowElement(new HudElement[]
-        {
-            IconBox(t.Icon, ToolIconSize),
-            new ColumnElement(new HudElement[]
-            {
-                new TextElement(t.Title, Color: () => TextColor(), Emphasis: true, NoWrap: true),
-                t.Status(),
-            }, Gap: 2f),
-            new SpacerElement(0f),   // flexible: pushes the chevron to the right edge
-            // Bold (styled/TMP path) so FontSize applies, and a glyph missing from the plain menu font can't fall back
-            // to a taller OS font and grow the row.
-            new TextElement(() => "›", Color: () => MutedColor(), NoWrap: true, FontSize: 18) { Bold = true },
-            new SpacerElement(2f, HubCardStrut),   // right margin + the height strut that pins every card to HubCardHeight
-        }, Gap: 10f),
-        OnClick: () => OpenHubTool(t)))
+    //
+    // The › is ALWAYS visible (every card, every language): the icon, chevron and margin are fixed-width, so the weighted
+    // text Cell is the only thing that gives way — it fills the space between them (it replaces the old flexible spacer)
+    // and the title / status text ellipsize inside it. A long translated status (ja / fil Performance) ran under the ›.
+    // Text statuses get Ellipsize here; a chip-row status (Auto-Accept, Language) is fixed-width pills and can't shrink.
+    private const float HubChevronW = 10f;   // > the bold-18 "›" glyph; right-aligned, so the glyph sits where it always did
+
+    private HudElement HubCard(HubTool t)
     {
-        FillColorFn = () => Fade(CardColor()), PaddingX = 0f, PaddingY = 0f,
-    };
+        var status = t.Status();
+        if (status is TextElement s) status = s with { Ellipsize = true };   // the tool window's header keeps its own
+        return new BubbleElement(new SelectableElement(
+            new RowElement(new HudElement[]
+            {
+                IconBox(t.Icon, ToolIconSize),
+                new CellElement(new ColumnElement(new HudElement[]
+                {
+                    new TextElement(t.Title, Color: () => TextColor(), Emphasis: true, NoWrap: true) { Ellipsize = true },
+                    status,
+                }, Gap: 2f), Weight: 1f),
+                // Bold (styled/TMP path) so FontSize applies, and a glyph missing from the plain menu font can't fall back
+                // to a taller OS font and grow the row. Fixed-width cell → the text cell can never squeeze it.
+                new CellElement(new TextElement(() => "›", Color: () => MutedColor(), Align: TextAlign.Right, NoWrap: true,
+                    FontSize: 18) { Bold = true }, Width: HubChevronW),
+                new SpacerElement(2f, HubCardStrut),   // right margin + the height strut that pins every card to HubCardHeight
+            }, Gap: 10f),
+            OnClick: () => OpenHubTool(t)))
+        {
+            FillColorFn = () => Fade(CardColor()), PaddingX = 0f, PaddingY = 0f,
+        };
+    }
 }

@@ -204,15 +204,31 @@ public sealed partial class Plugin
         return new ConditionalElement(enabled, pill, recessed);
     }
 
-    private static HudElement PillLabelRow(Func<string> label, Func<ColorRgba> text, float width) => new RowElement(
-        new HudElement[]
+    private static HudElement PillLabelRow(Func<string> label, Func<ColorRgba> text, float width)
+    {
+        // A fixed label box (pairs, "Add", "Search") ellipsizes a translation that outgrows it instead of widening.
+        var t = new TextElement(label, Color: () => text(), Width: width, Align: TextAlign.Center, NoWrap: true,
+            FontSize: 13) { Bold = true, Ellipsize = width > 0f };
+        return new RowElement(new HudElement[]
         {
             new SpacerElement(PillPadX, PillStrutHeight),
-            // A fixed label box (pairs, "Add", "Search") ellipsizes a translation that outgrows it instead of widening.
-            new TextElement(label, Color: () => text(), Width: width, Align: TextAlign.Center, NoWrap: true,
-                FontSize: 13) { Bold = true, Ellipsize = width > 0f },
+            // `width` is the label's PREFERRED width only, not its drawn width: the weighted Cell reports it as its
+            // preferred (so the pill's natural size and the pair's equal split are unchanged) but takes whatever the
+            // stretched pill leaves, and its force-expand VLG stretches the pinned label to that → the ellipsis cuts at
+            // the pill's real inner width (id "Tambah pemain…" in a ~245 px pair pill was cut at the old 96 px box).
+            // A pill that hugs its natural size ("Add" in a Row, "Search" in its exact-width Cell) gets no slack → same.
+            width > 0f ? new CellElement(t, Weight: 1f) : t,
             new SpacerElement(PillPadX, PillStrutHeight),
         }, Gap: 0.01f, Justify: RowJustify.Center);
+    }
+
+    // A one-line text that takes ALL the width its Row has left and ellipsizes in it ("…" only when truly out of room).
+    // Width 1 = a 1 px PREFERRED width, so the text never competes with its siblings for space (a plain Ellipsize text
+    // has min 0 and shrinks proportionally WITH them — the bold title beside it got squeezed too); the weighted Cell
+    // takes the leftover and its force-expand VLG stretches the text to it (Unity: max(cell width, min)). Use only in a
+    // fixed-width window: the row no longer reports the text's natural width upward.
+    private static HudElement FillEllipsized(TextElement t) =>
+        new CellElement(t with { Width = 1f, NoWrap = true, Ellipsize = true }, Weight: 1f);
 
     // ── rule 22: pressable ≠ disabled ─────────────────────────────────────────────────────────────────────────────
     // Disabled = RECESSED: black @28 % over the surface it sits on (darker than the surface, where a pressable fill is

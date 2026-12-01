@@ -263,7 +263,9 @@ public sealed partial class Plugin
             new RowElement(new HudElement[]
             {
                 new TextElement(L(nameKey), Color: () => TextColor(), Emphasis: true, NoWrap: true),
-                new TextElement(L(subKey), Color: () => MutedColor(), NoWrap: true),
+                // The muted hint takes the rest of the row and ellipsizes in it, so a long translation (fil leader row)
+                // can never run past the panel edge or into the title (Plugin.Style.cs FillEllipsized).
+                FillEllipsized(new TextElement(L(subKey), Color: () => MutedColor())),
             }, Gap: 6f),
             new RowElement(new HudElement[]
             {
