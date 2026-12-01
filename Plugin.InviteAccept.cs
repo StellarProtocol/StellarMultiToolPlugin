@@ -202,7 +202,9 @@ public sealed partial class Plugin
 
     private string InviteStatusTailCompact()
     {
-        if (InviteAllOff) return _loc.T("mt.aa.tail.allOff");
+        // All three Off: plain title, no tail (user decision) — the card's three Off chips already say it. The window
+        // header (InviteStatusTail) keeps its "· all off".
+        if (InviteAllOff) return string.Empty;
         _invTailCompact ??= new LocByInt(n => _loc.TFormat("mt.aa.tail.count", n));
         return _invTailCompact.Get(_langGen, _invRosterView.Count);
     }
