@@ -175,18 +175,19 @@ public sealed partial class Plugin
         new TextElement(InviteStatusTail, Color: () => MutedColor(), NoWrap: true),
     }, Gap: 4f);
 
-    // The hub card's compact twin: "Party · List|All|Off" chips and a bare "· 16" count. The full labels ran under the
-    // card's › arrow and past its edge (worse with three "Everyone"); same chips/colours, shorter words only.
+    // The hub card's compact twin: "Party · List|All|Off" chips only. The full labels ran under the card's › arrow and
+    // past its edge (worse with three "Everyone"); same chips/colours, shorter words only. The bare "· 16" count lives
+    // on the card's TITLE line (InviteStatusTailCompact, approved design A): in Thai the three chips + count were ~30 px
+    // too wide and pushed the › off the card — chips can't shrink, but the title line has room and ellipsizes.
     private HudElement InviteStatusCompact() => new RowElement(new HudElement[]
     {
         ModeChip("mt.aa.party",  ChipParty,  () => _invPartyMode,  compact: true),
         ModeChip("mt.aa.social", ChipSocial, () => _invIntMode,    compact: true),
         ModeChip("mt.aa.leader", ChipJoin,   () => _invLeaderMode, compact: true),
-        new TextElement(InviteStatusTailCompact, Color: () => MutedColor(), NoWrap: true),
     }, Gap: 4f);
 
-    // Cached tail texts: polled per frame, rebuilt only when N or the language changes. The hub card has its own cache
-    // (separate, so the two tails don't thrash one slot).
+    // Cached tail texts: polled per frame, rebuilt only when N or the language changes. The hub card's title-line count
+    // has its own cache (separate, so the two tails don't thrash one slot).
     private LocByInt? _invTail, _invTailCompact;
 
     private bool InviteAllOff => _invPartyMode == InviteAutoAccept.ModeOff && _invIntMode == InviteAutoAccept.ModeOff
@@ -202,7 +203,7 @@ public sealed partial class Plugin
     private string InviteStatusTailCompact()
     {
         if (InviteAllOff) return _loc.T("mt.aa.tail.allOff");
-        _invTailCompact ??= new LocByInt(n => "· " + n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        _invTailCompact ??= new LocByInt(n => _loc.TFormat("mt.aa.tail.count", n));
         return _invTailCompact.Get(_langGen, _invRosterView.Count);
     }
 

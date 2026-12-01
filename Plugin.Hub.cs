@@ -20,6 +20,7 @@ public sealed partial class Plugin
         public Func<string>         Title    = () => "";   // live catalog label (L(key))
         public Func<byte[]?>        Icon     = () => null;
         public Func<HudElement>     Status   = null!;   // the same builder the tool window's header uses
+        public Func<string>?        TitleTail;          // muted text right after the bold title ("· 16"), or null
         public IWindowControl       Window   = null!;
         public WindowCenterer       Centerer = null!;   // re-centres Window on the hub's current centre (WindowCenterer.cs)
     }
@@ -48,17 +49,18 @@ public sealed partial class Plugin
     private void BuildHubTools()
     {
         AddHubTool("mt.tool.bandmute",    BandMuteIconPng,   BandMuteStatus,   _bandMuteWindow);
-        AddHubTool("mt.tool.autoaccept",  AutoAcceptIconPng, InviteStatusCompact, _inviteWindow);
+        AddHubTool("mt.tool.autoaccept",  AutoAcceptIconPng, InviteStatusCompact, _inviteWindow, InviteStatusTailCompact);
         AddHubTool("mt.tool.language",    LanguageIconPng,   LanguageStatus,   _languageWindow);
         AddHubTool("mt.tool.performance", PerformanceIconPng, PerformanceHubStatus, _effectWindow);
         AddHubTool("mt.tool.powersave",   PowerSaveIconPng,  PowerSaveStatus,  _powerSaveWindow);
         AddHubTool("mt.tool.gameui",      GameUiIconPng, GameUiStatus,     _rewardPopupWindow);
     }
 
-    private void AddHubTool(string titleKey, Func<byte[]?> icon, Func<HudElement> status, IWindowControl window) =>
+    private void AddHubTool(string titleKey, Func<byte[]?> icon, Func<HudElement> status, IWindowControl window,
+                            Func<string>? titleTail = null) =>
         _hubTools.Add(new HubTool
         {
-            Title = L(titleKey), Icon = icon, Status = status, Window = window,
+            Title = L(titleKey), Icon = icon, Status = status, Window = window, TitleTail = titleTail,
             Centerer = new WindowCenterer(_services.Framework, window, HubWindowCentre),
         });
 
@@ -126,7 +128,7 @@ public sealed partial class Plugin
                 IconBox(t.Icon, ToolIconSize),
                 new CellElement(new ColumnElement(new HudElement[]
                 {
-                    new TextElement(t.Title, Color: () => TextColor(), Emphasis: true, NoWrap: true) { Ellipsize = true },
+                    HubCardTitle(t),
                     status,
                 }, Gap: 2f), Weight: 1f),
                 // Bold (styled/TMP path) so FontSize applies, and a glyph missing from the plain menu font can't fall back
@@ -139,5 +141,27 @@ public sealed partial class Plugin
         {
             FillColorFn = () => Fade(CardColor()), PaddingX = 0f, PaddingY = 0f,
         };
+    }
+
+    // The bold title, or (a card with a TitleTail: Auto-Accept's "· 16", approved design A) title + muted tail on one
+    // line, the tail right after the title. The Row sits in the weighted text cell's Column (force-expand width = the
+    // cell width), so a long title still ellipsizes before the ›. Only the title may give way: every Text has minWidth 0
+    // and a squeezed Row shrinks its children proportionally (WindowBuilder-Patterns.md "fill-and-ellipsize"), which
+    // would cut the count too — so the tail sits in a transparent, unpadded Bubble, whose width solver pins
+    // min = preferred = its natural width (bubbles never shrink). Not FillEllipsized: a weighted title cell would push
+    // the count to the card's right edge instead of beside the title.
+    private static readonly ColorRgba HubClear = new(0f, 0f, 0f, 0f);
+    private const float HubTitleTailMaxWidth = 150f;   // explicit cap (a MaxWidth-0 bubble caps at its parent's width)
+
+    private HudElement HubCardTitle(HubTool t)
+    {
+        var title = new TextElement(t.Title, Color: () => TextColor(), Emphasis: true, NoWrap: true) { Ellipsize = true };
+        if (t.TitleTail == null) return title;
+        return new RowElement(new HudElement[]
+        {
+            title,
+            new BubbleElement(new TextElement(t.TitleTail, Color: () => MutedColor(), NoWrap: true))
+                { FillColor = HubClear, PaddingX = 0f, PaddingY = 0f, MaxWidth = HubTitleTailMaxWidth },
+        }, Gap: 4f);
     }
 }
