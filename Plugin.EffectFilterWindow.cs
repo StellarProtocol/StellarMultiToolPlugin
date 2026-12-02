@@ -36,20 +36,19 @@ public sealed partial class Plugin
 
     private HudElement BuildEffectFilterRoot() => new ColumnElement(new HudElement[]
     {
-        ToolHeader(PerformanceIconPng, "Performance", PerformanceWindowStatus()),
+        ToolHeader(PerformanceIconPng, "mt.tool.performance", PerformanceWindowStatus()),
         new RowElement(new HudElement[]
         {
             PerfColumn(PerfLeftColW, BuildEffHidePanel()),
             PerfColumn(PerfRightColW,
                 BuildPartyListPanel(),
-                SectionPanel(() => "Where", () => "both features",
+                SectionPanel(L("mt.perf.where"), L("mt.perf.where.hint"),
                     new RowElement(new HudElement[]
                     {
-                        ChoicePill("Everywhere",       () => _effEverywhere,  () => SetEffEverywhere(true),  EffDim),
-                        ChoicePill("Dungeons & raids", () => !_effEverywhere, () => SetEffEverywhere(false), EffDim),
+                        ChoicePill(L("mt.perf.everywhere"), () => _effEverywhere,  () => SetEffEverywhere(true),  EffDim),
+                        ChoicePill(L("mt.perf.dungeons"),   () => !_effEverywhere, () => SetEffEverywhere(false), EffDim),
                     }, Gap: 6f)),
-                new TextElement(() => "Hidden effects are skipped before they load (saves FPS) and are silent.",
-                    Color: () => MutedColor())),
+                new TextElement(L("mt.perf.foot"), Color: () => MutedColor())),
         }, Gap: PerfColGap),
     }, Gap: 8f);
 
@@ -62,78 +61,60 @@ public sealed partial class Plugin
 
     // Rows are checked top to bottom in EffectFilterPatch.Rule, except telegraphs, which are checked FIRST: a marker
     // follows only its own row, whoever cast it.
-    private HudElement BuildEffHidePanel() => SectionPanel(() => "Hide", () => "On = hidden",
-        EffRow("Other players' effects",
+    // Every row label doubles as its help popover's title; help bodies are mt.perf.help.* (all catalog keys).
+    private HudElement BuildEffHidePanel() => SectionPanel(L("mt.perf.hide"), L("mt.perf.hide.hint"),
+        EffRow("mt.perf.others",
             ToggleChip(() => _effOn, ToggleEffMaster),
-            HelpDot("eff.others", "Hide", "Other players' effects",
-                "Hides the skill effects other players cast, so busy fights run smoother. It goes by who cast the " +
-                "skill: a boss attack on another player is a boss effect, not theirs. The three rows below fine-tune it.")),
-        EffRow("…their pets & summons",
+            HelpDot("eff.others", "mt.perf.hide", "mt.perf.others", "mt.perf.help.others")),
+        EffRow("mt.perf.pets",
             ToggleChip(() => _effPets, ToggleEffPets, EffSubDim),
-            HelpDot("eff.pets", "Hide", "…their pets & summons",
-                "On: also hides effects from other players' pets, summons and the projectiles they fire. " +
-                "Off: those stay visible. Only matters while 'Other players' effects' is on."),
+            HelpDot("eff.pets", "mt.perf.hide", "mt.perf.pets", "mt.perf.help.pets"),
             EffSubDim),
-        EffRow("…their heals & buffs",
+        EffRow("mt.perf.buffs",
             ToggleChip(() => _effOthersBuffs, ToggleEffOthersBuffs, EffSubDim),
-            HelpDot("eff.buff", "Hide", "…their heals & buffs",
-                "Off: other players' healing circles and support zones stay visible, so you can see where to stand. " +
-                "On: they are hidden too. Only matters while 'Other players' effects' is on."),
+            HelpDot("eff.buff", "mt.perf.hide", "mt.perf.buffs", "mt.perf.help.buffs"),
             EffSubDim),
-        EffRow("…their effects on me",
+        EffRow("mt.perf.onMe",
             ToggleChip(() => _effOthersOnMe, ToggleEffOthersOnMe, EffSubDim),
-            HelpDot("eff.onme", "Hide", "…their effects on me",
-                "Off: effects other players put on you, such as a heal or a shield, stay visible. On: they are " +
-                "hidden too. Only matters while 'Other players' effects' is on."),
+            HelpDot("eff.onme", "mt.perf.hide", "mt.perf.onMe", "mt.perf.help.onMe"),
             EffSubDim),
-        EffRow("My own effects",
+        EffRow("mt.perf.mine",
             ToggleChip(() => _effHideMine, ToggleEffHideMine),
-            HelpDot("eff.mine", "Hide", "My own effects",
-                "Hides your own skill visuals and their sounds, including those of your pets and summons and what " +
-                "you cast on yourself. Aiming circles and other markers follow 'Telegraphs & important markers'.")),
-        EffRow("Boss & monster effects",
+            HelpDot("eff.mine", "mt.perf.hide", "mt.perf.mine", "mt.perf.help.mine")),
+        EffRow("mt.perf.monsters",
             ToggleChip(() => _effHideMonsters, ToggleEffHideMonsters),
-            HelpDot("eff.monster", "Hide", "Boss & monster effects",
-                "Hides the boss's and monsters' own skill visuals, including their attacks on you. Their warnings " +
-                "follow 'Telegraphs & important markers'.")),
-        EffRow("Telegraphs & important markers",
+            HelpDot("eff.monster", "mt.perf.hide", "mt.perf.monsters", "mt.perf.help.monsters")),
+        EffRow("mt.perf.markers",
             // On hides boss warnings → the on chip uses the Caution (amber) look so the risk stays visible.
             ToggleChip(() => _effHideMarkers, ToggleEffHideMarkers, cautionOn: true),
-            HelpDot("eff.markers", "Hide", "Telegraphs & important markers",
-                "Boss attack warnings, danger zones, aiming circles and other markers the game flags as important. " +
-                "Careful: turning this on hides boss attack warnings — raids may become unplayable.")));
+            HelpDot("eff.markers", "mt.perf.hide", "mt.perf.markers", "mt.perf.help.markers")));
 
     // PARTY LIST: the toggle row, the indented rate sub-row (two segmented pills, dimmed while the toggle is off, like the
     // effect sub-rows) and a muted foot whose delay follows the chosen rate (same length either way → nothing moves).
-    private HudElement BuildPartyListPanel() => SectionPanel(() => "Party list", () => "fewer redraws",
-        EffRow("Reduce party list updates",
+    private HudElement BuildPartyListPanel() => SectionPanel(L("mt.perf.party"), L("mt.perf.party.hint"),
+        EffRow("mt.perf.party.reduce",
             ToggleChip(() => _ptOn, TogglePartyThrottle),
-            HelpDot("pt.reduce", "Party list", "Reduce party list updates",
-                "Redraws the party list's HP bars and buff icons at most a few times per second instead of on every " +
-                "change. Saves a little CPU in big groups like raids. Buff and debuff icons still show, just up to a " +
-                "moment later.")),
-        EffRow("Update rate",
+            HelpDot("pt.reduce", "mt.perf.party", "mt.perf.party.reduce", "mt.perf.help.reduce")),
+        EffRow("mt.perf.party.rate",
             new RowElement(new HudElement[]
             {
-                ChoicePill("5 / sec",  () => _ptRate == 5,  () => SetPartyRate(5),  PtSubDim),
-                ChoicePill("10 / sec", () => _ptRate != 5, () => SetPartyRate(10), PtSubDim),
+                ChoicePill(L("mt.perf.rate5"),  () => _ptRate == 5,  () => SetPartyRate(5),  PtSubDim),
+                ChoicePill(L("mt.perf.rate10"), () => _ptRate != 5, () => SetPartyRate(10), PtSubDim),
             }, Gap: 6f),
-            HelpDot("pt.rate", "Party list", "Update rate",
-                "10 / sec: almost no visible delay. 5 / sec: saves a bit more, HP bars may lag up to 0.2 s."),
+            HelpDot("pt.rate", "mt.perf.party", "mt.perf.party.rate", "mt.perf.help.rate"),
             PtSubDim),
-        new TextElement(() => _ptRate == 5
-                ? "HP bars may lag up to 0.2 s. Buff icons still show."
-                : "HP bars may lag up to 0.1 s. Buff icons still show.",
+        new TextElement(() => _loc.T(_ptRate == 5 ? "mt.perf.party.foot5" : "mt.perf.party.foot10"),
             Color: () => MutedColor()));
 
     // [indent? | label (fills, ellipsizes) | control | ?], pinned to the prototype's 28 px row by the leading strut
     // (width 0 = a non-flexible height strut; a sub-row's strut is also its indent). Rows align MiddleLeft, so the 24 px
     // chip and "?" stay vertically centred. `dim` greys the label like its chip (a setting with no effect right now).
-    private HudElement EffRow(string label, HudElement control, HudElement help, Func<bool>? dim = null) => new RowElement(
+    // `labelKey` = a catalog key (live label).
+    private HudElement EffRow(string labelKey, HudElement control, HudElement help, Func<bool>? dim = null) => new RowElement(
         new HudElement[]
         {
             new SpacerElement(dim != null ? EffSubIndent : 0f, EffRowHeight),
-            new CellElement(new TextElement(() => label, Color: () => Dimmed(TextColor(), dim), NoWrap: true)
+            new CellElement(new TextElement(L(labelKey), Color: () => Dimmed(TextColor(), dim), NoWrap: true)
                 { Ellipsize = true }, Weight: 1f),
             control,
             help,

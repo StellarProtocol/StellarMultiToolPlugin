@@ -31,16 +31,19 @@ public sealed partial class Plugin
     private const string InvFindResGlobal = "__stMtFindRes", InvFindLuaFlag = "__stMtFindLua1";
     private const float  InvFindWaitSec = 15f, InvFindPollSec = 0.25f;
 
-    private const string InvFindMsgEmpty   = "Type a name or UID and press Search";
-    private const string InvFindMsgBusy    = "Searching…";
-    private const string InvFindMsgFailed  = "Search failed · try again";
+    // What the results area says while there are no rows. The event is stored, not the text, so a message still on
+    // screen follows a live language switch (Plugin.InviteFindRows.cs InvFindMsgText).
+    private enum InvFindMsg : byte { Empty, Busy, Failed, NoMatch, None }
 
-    // One match (cold: built once per answer; the row Funcs read these cached strings).
+    // One match (cold: built once per answer). Name is "" when the reply had none (the row shows a localized
+    // placeholder); Cls is the game's class name, "" if it had none. Sub is composed lazily, once per language.
     private sealed class InvMatch
     {
-        public string Name = "", CharId = "", Sub = "", Url = "";
-        public int Level;
+        public string Name = "", CharId = "", ShowId = "", Cls = "", Url = "";
+        public int Level, Prof;
         public bool AvatarSeeded;   // the avatar url was handed to _profile (first time the row is on screen)
+        public int SubGen = -1;
+        public string Sub = "";
     }
 
     private readonly List<InvMatch> _invMatches = new();
@@ -48,10 +51,10 @@ public sealed partial class Plugin
     private double _invFindUntil;           // pending timeout (TimeNow)
     private double _invFindCdUntil;         // next search the game allows (TimeNow)
     private IDisposable? _invFindPoll;      // the 4 Hz poll, alive only while pending
-    private string _invFindMsg = InvFindMsgEmpty;   // the list area's message while there are no rows
+    private InvFindMsg _invFindMsg = InvFindMsg.Empty;   // the list area's message while there are no rows
     private bool _invFindScrollReset;
-    private int _invFindWaitN = -1;
-    private string _invFindWaitLabel = "Search";
+    private int _invFindWaitN = -1, _invFindWaitGen = -1;
+    private string _invFindWaitLabel = "";
 
     private double FindNow => _services.Framework.TimeNow;
 
@@ -140,14 +143,16 @@ rawset(_G, '__stMtFindLua1', true)
     // blocks it.
     private bool InvSearchEnabled() => !_invFindPending && (_invAddDraftDigits || InvFindCdLeft() == 0);
 
-    // "Search", or "Wait N s" while the cooldown blocks a name search. The string is rebuilt only when N changes.
+    // "Search", or "Wait N s" while the cooldown blocks a name search. The string is rebuilt only when N or the
+    // language changes.
     private string InvSearchLabel()
     {
         int left = _invFindPending || _invAddDraftDigits ? 0 : InvFindCdLeft();
-        if (left != _invFindWaitN)
+        if (left != _invFindWaitN || _invFindWaitGen != _langGen)
         {
             _invFindWaitN = left;
-            _invFindWaitLabel = left > 0 ? "Wait " + left.ToString(CultureInfo.InvariantCulture) + " s" : "Search";
+            _invFindWaitGen = _langGen;
+            _invFindWaitLabel = left > 0 ? _loc.TFormat("mt.add.wait", left) : _loc.T("mt.add.search");
         }
         return _invFindWaitLabel;
     }
@@ -161,17 +166,17 @@ rawset(_G, '__stMtFindLua1', true)
         _invFindScrollReset = true;
         if (_services.ClientState.Phase != GamePhase.World || !InvFindLuaReady())
         {
-            _invFindMsg = InvFindMsgFailed;
+            _invFindMsg = InvFindMsg.Failed;
             return;
         }
         try { _services.Lua.DoString("__stMtFind('" + InvLuaEsc(q) + "')"); }
         catch (Exception ex)
         {
             _services.Log.Warning("[InviteFind] search call failed: " + ex.Message);
-            _invFindMsg = InvFindMsgFailed;
+            _invFindMsg = InvFindMsg.Failed;
             return;
         }
-        _invFindMsg = InvFindMsgBusy;
+        _invFindMsg = InvFindMsg.Busy;
         _invFindPending = true;
         _invFindUntil = FindNow + InvFindWaitSec;
         _invFindPoll?.Dispose();
@@ -215,13 +220,13 @@ rawset(_G, '__stMtFindLua1', true)
             // The game's (or the friend window's) cooldown was still running: nothing was sent. The pill counts it down.
             if (float.TryParse(res.AsSpan(3), NumberStyles.Float, CultureInfo.InvariantCulture, out var left) && left > 0f)
                 _invFindCdUntil = FindNow + left;
-            _invFindMsg = InvFindMsgEmpty;
+            _invFindMsg = InvFindMsg.Empty;
             return;
         }
         if (!res.StartsWith("OK", StringComparison.Ordinal))
         {
             _services.Log.Warning("[InviteFind] search: " + res);
-            _invFindMsg = InvFindMsgFailed;
+            _invFindMsg = InvFindMsg.Failed;
             return;
         }
         var lines = res.Split('\n');
@@ -233,18 +238,27 @@ rawset(_G, '__stMtFindLua1', true)
         {
             var f = lines[i].Split('\t');
             if (f.Length < 7 || !AllDigits(f[1])) continue;   // charId must be the exact decimal id Lua printed
-            int prof = InvInt(f[3]);
-            string cls = f[4].Length > 0 ? f[4]
-                : "Class " + (prof > 0 ? prof.ToString(CultureInfo.InvariantCulture) : "?");
             var m = new InvMatch
             {
-                Name = f[0] == "nil" ? "Player" : f[0], CharId = f[1], Level = InvInt(f[5]), Url = f[6],
+                Name = f[0] == "nil" ? "" : f[0], CharId = f[1], Level = InvInt(f[5]), Url = f[6],
+                ShowId = f[2] == "nil" || f[2].Length == 0 ? f[1] : f[2], Prof = InvInt(f[3]), Cls = f[4],
             };
-            string show = f[2] == "nil" || f[2].Length == 0 ? f[1] : f[2];
-            m.Sub = $"UID {show} · {cls} · Lv {m.Level.ToString(CultureInfo.InvariantCulture)}";
             _invMatches.Add(m);
         }
-        _invFindMsg = _invMatches.Count > 0 ? "" : $"No player named \"{_invFindAsked}\"";
+        _invFindMsg = _invMatches.Count > 0 ? InvFindMsg.None : InvFindMsg.NoMatch;
+    }
+
+    // "UID <showId> · <class> · Lv <n>" — composed the first time the row shows and again only on a language switch
+    // (the class fallback "Class <id>" is ours; a game class name stays as the game wrote it).
+    private string InvMatchSub(InvMatch? m)
+    {
+        if (m == null) return "";
+        if (m.SubGen == _langGen) return m.Sub;
+        m.SubGen = _langGen;
+        string cls = m.Cls.Length > 0 ? m.Cls
+            : _loc.TFormat("mt.find.class", m.Prof > 0 ? m.Prof.ToString(CultureInfo.InvariantCulture) : "?");
+        m.Sub = _loc.TFormat("mt.find.sub", m.ShowId, cls, m.Level.ToString(CultureInfo.InvariantCulture));
+        return m.Sub;
     }
 
     // Add on a result row: the same commit as the UID path — list (every switch off if new), then the per-player dialog
@@ -253,7 +267,7 @@ rawset(_G, '__stMtFindLua1', true)
     private void InvFindAdd(InvMatch m)
     {
         if (!AllDigits(m.CharId)) return;
-        if (m.Name.Length > 0 && m.Name != "Player") _nameResolver.Seed(m.CharId, m.Name);
+        if (m.Name.Length > 0) _nameResolver.Seed(m.CharId, m.Name);
         EnsureInviteListed(m.CharId);
         OpenInviteCardDialog(m.CharId, WindowCenterer.CentreOf(_invAddWindow));
     }

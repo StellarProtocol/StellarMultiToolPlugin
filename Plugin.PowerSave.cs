@@ -107,7 +107,8 @@ end)";
     {
         _powerSaveHotkey = _services.Hotkeys.DeclareAction(
             // Default End (user request, 2026-11-15) — the player can rebind or clear it in Settings › Hotkeys.
-            new HotkeyAction("multitool.powersave-toggle", "Power Saving: Toggle Screensaver",
+            // Label captured at declaration (shown in Settings › Hotkeys in the language MultiTool loaded with).
+            new HotkeyAction("multitool.powersave-toggle", _loc.T("mt.ps.hotkeyLabel"),
                 new KeyBinding(StellarKeyCode.End, ModifierKeys.None)),
             // ENTER only in-world (Z.UIMgr / the Lua VMs aren't wired at title/char-select), but EXIT in any phase —
             // escape hatch if an auto-exit edge was ever missed and the logo is stuck over a non-world screen.
@@ -118,7 +119,7 @@ end)";
             });
         _services.ClientState.Logout += OnPowerSaveLogout;
         _services.ClientState.PhaseChanged += OnPowerSavePhaseChanged;
-        _powerSaveWindow = RegisterWindow("multitool.powersave", "MultiTool: Power Saving", 7, BuildPowerSaveRoot());
+        _powerSaveWindow = RegisterWindow("multitool.powersave", "mt.window.powersave", 7, BuildPowerSaveRoot());
     }
 
     // Primary edge: raised from the game's OnLogout (main thread, once). Tear down inline — see header (no Post).

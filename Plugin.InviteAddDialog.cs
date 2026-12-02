@@ -29,7 +29,7 @@ public sealed partial class Plugin
     private InvFindMode _invFindMode;     // what the results area shows
 
     private const float InvAddInnerW   = 440f - 24f - 20f;   // 396: window − 2×12 body inset − 2×10 SectionPanel padding
-    private const float InvSearchW     = 60f;                // label box that holds "Wait 10 s" → an 84 px pill
+    private const float InvSearchW     = 60f;                // label box that holds "Wait 10 s" → an 84 px pill (ellipsizes)
     private const float InvSearchCellW = InvSearchW + 24f;
     private const float InvInputW      = InvAddInnerW - InvSearchCellW - 6f;
 
@@ -38,7 +38,7 @@ public sealed partial class Plugin
     // re-centre tick and a still-pending search poll.
     private void InitInviteAddDialog()
     {
-        _invAddWindow = RegisterWindow("multitool.inviteadd", "MultiTool: Add Player", 3, BuildInviteAddRoot());
+        _invAddWindow = RegisterWindow("multitool.inviteadd", "mt.window.addplayer", 3, BuildInviteAddRoot());
         // Centring rule: opens centred on the window it was opened FROM — the main Auto-Accept window.
         _invAddCenter = new WindowCenterer(_services.Framework, _invAddWindow, InviteMainWindowCentre);
     }
@@ -137,22 +137,26 @@ public sealed partial class Plugin
                 new TextElement(CardSubtitle, Color: muted),
             }, Gap: 4f), Weight: 1f),
             // Same Add pill + cell as a name-search row (Plugin.InviteFindRows.cs), so the two read as one control.
-            new CellElement(new RowElement(new HudElement[] { PrimaryButton(() => "Add", InviteAddCommit, InvFindAddW) },
+            new CellElement(new RowElement(new HudElement[] { PrimaryButton(L("mt.common.add"), InviteAddCommit, InvFindAddW) },
                 Justify: RowJustify.Center), Width: InvFindAddCellW),
         }, Gap: 10f)) { FillColorFn = () => Fade(TileColor()), PaddingX = 8f, PaddingY = 8f };
     }
 
     // Big line: the player name (or a looking-up / no-name placeholder). Seeds the name resolver opportunistically so
     // the per-player dialog + list row show the name instantly (cheap + idempotent — Seed never overwrites a cached entry).
+    // The uid-bearing lines are cached on (uid instance, state, language): both Funcs are polled while the card shows.
+    private LocByRef? _cardLookingUp, _cardUidOnly, _cardLevelUid;
+
     private string CardTitle()
     {
         var s = (_invAddLookedUp ?? "").Trim();
         var p = _profile.TryGet(s);
-        if (p == null) return $"Looking up {s}…";
+        if (p == null)
+            return (_cardLookingUp ??= new LocByRef((u, _) => _loc.TFormat("mt.add.lookingUp", u))).Get(_langGen, s, 0);
         if (p.Resolved && !string.IsNullOrEmpty(p.Name)) { _nameResolver.Seed(s, p.Name); return p.Name; }
         // Resolved with no name = genuine not-found OR a terminal timeout (retry cap hit) — a dead lookup either way.
         // Say so instead of leaving the card on "Looking up…" forever; Add is not gated on the name, still works.
-        return "No player details found";
+        return _loc.T("mt.add.notFound");
     }
 
     // Sub line: "Lv.N · UID …", plus a "(no custom photo)" note once we know the player set no avatar.
@@ -160,12 +164,17 @@ public sealed partial class Plugin
     {
         var s = (_invAddLookedUp ?? "").Trim();
         var p = _profile.TryGet(s);
-        if (p == null) return "You can add them now or wait for details.";
+        if (p == null) return _loc.T("mt.add.waitDetails");
         // Terminal not-found (no name): drop the "Lv.0" line — just the uid + the reassurance that Add still works.
-        if (string.IsNullOrEmpty(p.Name)) return $"UID {s} — you can still add them.";
-        var sub = $"Lv.{p.Level}   ·   UID {s}";
-        if (p.Resolved && string.IsNullOrEmpty(p.Url)) sub += "   (no custom photo)";
-        return sub;
+        if (string.IsNullOrEmpty(p.Name))
+            return (_cardUidOnly ??= new LocByRef((u, _) => _loc.TFormat("mt.add.uidOnly", u))).Get(_langGen, s, 0);
+        bool noPhoto = p.Resolved && string.IsNullOrEmpty(p.Url);
+        // key = level × 2 + the no-photo bit
+        return (_cardLevelUid ??= new LocByRef((u, k) =>
+        {
+            var sub = _loc.TFormat("mt.add.levelUid", k >> 1, u);
+            return (k & 1) != 0 ? sub + "   " + _loc.T("mt.add.noPhoto") : sub;
+        })).Get(_langGen, s, p.Level * 2 + (noPhoto ? 1 : 0));
     }
 
     // How-to picture for the card route: a crop of the game's name-card button row with Auto-Accept highlighted.
@@ -200,33 +209,32 @@ public sealed partial class Plugin
     // panel, Close.
     private HudElement BuildInviteAddRoot() => new ColumnElement(new HudElement[]
     {
-        ToolHeader(AutoAcceptIconPng, "Add Player",
-            MutedLine(() => "Adds them to the list; then pick what to auto-accept.")),
+        ToolHeader(AutoAcceptIconPng, "mt.add.title", MutedLine(L("mt.add.subtitle"))),
 
         SectionPanel(null, null,
             // Caption with the sub-caption right beside it (the mockup), not SectionPanel's right-aligned hint.
             new RowElement(new HudElement[]
             {
-                new TextElement(() => "FIND PLAYER", Color: () => MutedColor(), NoWrap: true, FontSize: 12) { Bold = true },
-                new TextElement(() => "name or UID", Color: () => MutedColor(), NoWrap: true),
+                new TextElement(Upper(L("mt.add.find")), Color: () => MutedColor(), NoWrap: true, FontSize: 12) { Bold = true },
+                new TextElement(L("mt.add.find.sub"), Color: () => MutedColor(), NoWrap: true),
             }, Gap: 6f),
             new RowElement(new HudElement[]
             {
                 new CellElement(new InputElement(Get: () => _invAddDraft, Submit: _ => InviteAddSearch(), Width: InvInputW,
-                    OnChange: SetInviteAddDraft) { SingleLine = true, Placeholder = () => "Name or UID" }, Width: InvInputW),
+                    OnChange: SetInviteAddDraft) { SingleLine = true, Placeholder = L("mt.add.placeholder") }, Width: InvInputW),
                 // Recessed "Wait N s" while the game's search cooldown blocks a name search (Plugin.InviteFind.cs).
                 new CellElement(PrimaryButton(InvSearchLabel, InviteAddSearch, InvSearchW, InvSearchEnabled),
                     Width: InvSearchCellW),
             }, Gap: 6f),
             BuildInviteFindResults(),   // fixed height in every state (Plugin.InviteFindRows.cs)
-            MutedLine(() => "Names can repeat, so check the UID. Add lists the player and opens their switches.")),
+            MutedLine(L("mt.add.hint"))),
 
         // Card route: instructions only — the card's own button does the adding (Plugin.ProfileCardAdd.cs). TextElement
         // wraps by default, so the long line folds to the panel width.
-        SectionPanel(() => "From the name card", null,
-            new TextElement(() => "Open any player's name card (click their name or avatar), then press Auto-Accept in the card's button row."),
+        SectionPanel(L("mt.add.card"), null,
+            new TextElement(L("mt.add.card.text")),
             BuildHowToImage()),
 
-        NeutralButton(() => "Close", CloseInviteAdd),
+        NeutralButton(L("mt.common.close"), CloseInviteAdd),
     }, Gap: 8f);
 }

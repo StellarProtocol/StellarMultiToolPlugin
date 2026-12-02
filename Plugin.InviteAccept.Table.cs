@@ -12,17 +12,17 @@ public sealed partial class Plugin
     // · ✕) + one row with "Add player…" and "Clear all". Turning every switch off keeps the row (roster-only); only ✕ /
     // Clear all delete. A column whose system is not Listed has its header dimmed (Party/Social/LeaderColDim). The header is styled as a header (bold + muted, divider under it) so it doesn't read as a data
     // row; the count lives in the caption, not the header.
-    private HudElement BuildPlayersSection() => SectionPanel(() => $"Players ({_invRosterView.Count})", null,
+    private HudElement BuildPlayersSection() => SectionPanel(PlayersCaption, null,
         // Header cells mirror the row cells' widths exactly (incl. the empty ✕ column + same Gap), and the two switch
         // labels are centred by the SAME inner-Row mechanism as SwitchCell — so label and capsule share one centre line.
         // The transparent bubble carries the SAME horizontal padding as each row's tile (RosterTile) so the header
         // columns stay over the row columns.
         RosterTile(new RowElement(new HudElement[]
         {
-            new CellElement(InviteHeaderText(() => "Player"), Weight: 1f),
-            HeaderSwitchCell("Party",  PartyColDim),
-            HeaderSwitchCell("Social", SocialColDim),
-            HeaderSwitchCell("Leader", LeaderColDim),
+            new CellElement(InviteHeaderText(L("mt.aa.col.player")), Weight: 1f),
+            HeaderSwitchCell("mt.aa.party",  PartyColDim),
+            HeaderSwitchCell("mt.aa.social", SocialColDim),
+            HeaderSwitchCell("mt.aa.leader", LeaderColDim),
             new CellElement(new TextElement(() => ""), Width: InviteRemoveColW),
         }, Gap: 4f), () => Transparent),
         new SeparatorElement(),   // the themed divider under the header
@@ -34,9 +34,18 @@ public sealed partial class Plugin
             Height:    InviteListHeight),
         // Equal halves: both pills share PillPairWidth so the weighted cells split equally (Plugin.Style.cs PillPair).
         PillPair(
-            PrimaryButton(() => "Add player…", OpenInviteAddDialog, PillPairWidth),
+            PrimaryButton(L("mt.aa.addPlayer"), OpenInviteAddDialog, PillPairWidth),
             // Asks first — the confirm window runs the actual ClearAllInviteLists (Plugin.InviteClearConfirm.cs).
-            NeutralButton(() => "Clear all", OpenInviteClearConfirm, PillPairWidth)));
+            NeutralButton(L("mt.aa.clearAll"), OpenInviteClearConfirm, PillPairWidth)));
+
+    // "Players (N)", rebuilt only when N or the language changes (polled every refresh).
+    private LocByInt? _invPlayersCaption;
+
+    private string PlayersCaption()
+    {
+        _invPlayersCaption ??= new LocByInt(n => _loc.TFormat("mt.aa.players", n));
+        return _invPlayersCaption.Get(_langGen, _invRosterView.Count);
+    }
 
     private const float InviteTilePadX   = 6f;     // roster tile inner padding (header uses the same, so columns align)
 
@@ -47,14 +56,15 @@ public sealed partial class Plugin
     // Table-header label: bold + muted so it reads as a header, not a data row. NoWrap keeps it on the row pitch.
     // `dim` (polled) greys it further via Dimmed — a column with no effect right now.
     private TextElement InviteHeaderText(Func<string> text, Func<bool>? dim = null) => new TextElement(text,
-        Color: () => (ColorRgba?)Dimmed(_services.Theme.Colors.TextMuted, dim), Emphasis: true, NoWrap: true);
+        Color: () => (ColorRgba?)Dimmed(_services.Theme.Colors.TextMuted, dim), Emphasis: true, NoWrap: true)
+        { Ellipsize = true };
 
     // Header label for a switch column: same Width + inner RowElement(Justify: Center) as SwitchCell. Text-align alone
     // isn't enough — the CellElement force-expands its child, so the label's box (not its glyphs) decides the centre;
     // the Row wrapper keeps the label at its intrinsic width and centres that box, exactly like the capsule below it
     // (WindowBuilder-Patterns.md §SelectableElement-and-CellElement force-expand).
-    private HudElement HeaderSwitchCell(string label, Func<bool> dim) => new CellElement(
-        new RowElement(new HudElement[] { InviteHeaderText(() => label, dim) }, Justify: RowJustify.Center),
+    private HudElement HeaderSwitchCell(string labelKey, Func<bool> dim) => new CellElement(
+        new RowElement(new HudElement[] { InviteHeaderText(L(labelKey), dim) }, Justify: RowJustify.Center),
         Width: InviteSwitchColW);
 
     // Fixed row pool reused across logical rows (_invRosterFirst = the window's first logical index, set by OnWindow).

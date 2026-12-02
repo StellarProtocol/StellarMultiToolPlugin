@@ -30,30 +30,29 @@ end)";
 
     private HudElement BuildPowerSaveRoot() => new ColumnElement(new HudElement[]
     {
-        ToolHeader(PowerSaveIconPng, "Power Saving", PowerSaveWindowStatus()),
-        SectionPanel(() => "Screensaver", null,
-            new TextElement(() => "Lowers the frame rate and covers the screen with a screensaver while you're away. " +
-                                  "Leave with the Exit button or your hotkey.",
-                Color: () => MutedColor()),
+        ToolHeader(PowerSaveIconPng, "mt.tool.powersave", PowerSaveWindowStatus()),
+        SectionPanel(L("mt.ps.section"), null,
+            new TextElement(L("mt.ps.desc"), Color: () => MutedColor()),
             new TextElement(PowerSaveHotkeyLine, Color: () => MutedColor()),
-            PrimaryButton(() => "Enter power saving", OnPowerSaveEnterClick, enabled: () => !_powerSaveActive)),
-        NeutralButton(() => "Close", () => _powerSaveWindow.SetVisible(false)),
+            PrimaryButton(L("mt.ps.enter"), OnPowerSaveEnterClick, enabled: () => !_powerSaveActive)),
+        NeutralButton(L("mt.common.close"), () => _powerSaveWindow.SetVisible(false)),
     }, Gap: 8f);
 
     // Hub card status: "On" (green) while active, else "Screensaver · hotkey <key>" / "Screensaver · no hotkey" (muted).
     private HudElement PowerSaveStatus() => new TextElement(
-        () => _powerSaveActive ? "On" : PowerSaveBindTexts().Hub,
+        () => _powerSaveActive ? _loc.T("mt.common.on") : PowerSaveBindTexts().Hub,
         Color: () => _powerSaveActive ? StatusOn : MutedColor(), NoWrap: true);
 
     // Window header status: "On" (green) / "Off" (muted).
-    private HudElement PowerSaveWindowStatus() => new TextElement(() => _powerSaveActive ? "On" : "Off",
+    private HudElement PowerSaveWindowStatus() => new TextElement(() => _loc.T(_powerSaveActive ? "mt.common.on" : "mt.common.off"),
         Color: () => _powerSaveActive ? StatusOn : MutedColor(), NoWrap: true);
 
     private string PowerSaveHotkeyLine() => PowerSaveBindTexts().Line;
 
-    // The two binding-dependent strings, rebuilt only when the binding changes (a rebind in Settings › Hotkeys shows on
-    // the next refresh). The Funcs above are polled on every window refresh, so no per-poll string building.
+    // The two binding-dependent strings, rebuilt only when the binding or the language changes (a rebind in Settings ›
+    // Hotkeys shows on the next refresh). The Funcs above are polled on every window refresh, so no per-poll string building.
     private bool _psBindCached;
+    private int _psBindGen = -1;
     private KeyBinding? _psBindKey;
     private (string Hub, string Line) _psBindText;
 
@@ -61,12 +60,13 @@ end)";
     {
         KeyBinding? kb = null;
         try { if (_powerSaveHotkey is IHotkeyAction ha) kb = ha.CurrentBinding; } catch { /* treat as unbound */ }
-        if (_psBindCached && kb == _psBindKey) return _psBindText;
+        if (_psBindCached && kb == _psBindKey && _psBindGen == _langGen) return _psBindText;
         _psBindCached = true;
         _psBindKey = kb;
+        _psBindGen = _langGen;
         _psBindText = kb is { } k
-            ? ($"Screensaver · hotkey {k}", $"Hotkey {k} · change it in Settings › Hotkeys")
-            : ("Screensaver · no hotkey", "No hotkey · set one in Settings › Hotkeys");
+            ? (_loc.TFormat("mt.ps.hub.hotkey", k), _loc.TFormat("mt.ps.line.hotkey", k))
+            : (_loc.T("mt.ps.hub.noHotkey"), _loc.T("mt.ps.line.noHotkey"));
         return _psBindText;
     }
 

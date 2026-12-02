@@ -50,13 +50,31 @@ public sealed partial class Plugin
     private HudElement BuildInviteFindMessage() => new BubbleElement(new RowElement(new HudElement[]
         {
             new SpacerElement(0f, InvFindListH),   // the list's height
-            new TextElement(() => _invFindMode == InvFindMode.Name ? _invFindMsg : InvFindMsgEmpty,
+            new TextElement(InvFindMsgText,
                 Color: () => MutedColor(), Align: TextAlign.Center, NoWrap: true) { Ellipsize = true },
         }, Gap: 0.01f, Justify: RowJustify.Center))
     {
         // Slightly lighter than the panel (the mockup's message box), but not a raised tile: it is not a control.
         FillColorFn = () => Fade(Over(TextColor() with { A = 0.03f }, PanelColor())), CornerRadius = 6f, PaddingX = 12f, PaddingY = 0f,
     };
+
+    // The message for the current state (Plugin.InviteFind.cs InvFindMsg); only "No player named …" is composed, cached on
+    // (query, language).
+    private LocByRef? _invFindNoMatch;
+
+    private string InvFindMsgText()
+    {
+        var msg = _invFindMode == InvFindMode.Name ? _invFindMsg : InvFindMsg.Empty;
+        return msg switch
+        {
+            InvFindMsg.Busy    => _loc.T("mt.find.busy"),
+            InvFindMsg.Failed  => _loc.T("mt.find.failed"),
+            InvFindMsg.NoMatch => (_invFindNoMatch ??= new LocByRef((q, _) => _loc.TFormat("mt.find.none", q)))
+                                      .Get(_langGen, _invFindAsked, 0),
+            InvFindMsg.None    => "",
+            _                  => _loc.T("mt.find.empty"),
+        };
+    }
 
     private InvMatch? InvFindRowAt(int i)
     {
@@ -88,17 +106,19 @@ public sealed partial class Plugin
             InvFindAvatarCell(i),
             new CellElement(new ColumnElement(new HudElement[]
             {
-                new TextElement(() => InvFindRowAt(i)?.Name ?? "", Color: () => TextColor(), NoWrap: true, FontSize: 13)
+                new TextElement(() => InvFindRowAt(i) is { } m ? (m.Name.Length > 0 ? m.Name : _loc.T("mt.find.unnamed")) : "",
+                        Color: () => TextColor(), NoWrap: true, FontSize: 13)
                     { Bold = true, Ellipsize = true },
-                new TextElement(() => InvFindRowAt(i)?.Sub ?? "", Color: () => MutedColor(), NoWrap: true, FontSize: 11)
+                new TextElement(() => InvMatchSub(InvFindRowAt(i)), Color: () => MutedColor(), NoWrap: true, FontSize: 11)
                     { Ellipsize = true },
             }, Gap: 1f), Weight: 1f),
             new CellElement(new RowElement(new HudElement[]
                 {
                     new SpacerElement(0f, InvFindRowH),
                     new ConditionalElement(() => InvFindRowListed(i),
-                        new TextElement(() => "Listed", Color: () => StatusOn, NoWrap: true, FontSize: 12),
-                        PrimaryButton(() => "Add", () => InvFindAddRow(i), InvFindAddW)),
+                        new TextElement(L("mt.find.listed"), Color: () => StatusOn, NoWrap: true, FontSize: 12)
+                            { Ellipsize = true },
+                        PrimaryButton(L("mt.common.add"), () => InvFindAddRow(i), InvFindAddW)),
                 }, Gap: 0.01f, Justify: RowJustify.Center),
                 Width: InvFindAddCellW),
         }, Gap: 8f))

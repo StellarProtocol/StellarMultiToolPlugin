@@ -49,17 +49,20 @@ public sealed partial class Plugin
     private HudElement ToggleChip(Func<bool> on, Action toggle, Func<bool>? dim = null, bool cautionOn = false)
     {
         var hover = new HoverFlag();
+        Func<string> onLabel = L("mt.common.on"), offLabel = L("mt.common.off");
         float onWash = cautionOn ? CautionWash : ChipOnWash;   // the accent itself is read live (theme can change)
         ColorRgba OnFillRaw()  => Over((cautionOn ? ChipJoin : AccentColor()) with
                                        { A = onWash + (hover.On ? ChipHoverAlpha : 0f) }, PanelColor());
         ColorRgba OffFillRaw() => hover.On ? Over(TextColor() with { A = HoverMix }, NeutralFill()) : NeutralFill();
         return new CellElement(new ConditionalElement(on,
-            ChipShell(DropBold(new TextElement(() => "On",
+            // Ellipsize: the 64 px chip is fixed — a long translation of "On"/"Off" cuts instead of widening it.
+            ChipShell(DropBold(new TextElement(onLabel,
                     Color: () => Dimmed(EnsureContrast(cautionOn ? ChipJoin : AccentColor(), OnFillRaw(), PillMinContrast),
-                        dim), Width: ChipWidth, Align: TextAlign.Center, NoWrap: true, FontSize: 13) { Bold = true }),
+                        dim), Width: ChipWidth, Align: TextAlign.Center, NoWrap: true, FontSize: 13)
+                    { Bold = true, Ellipsize = true }),
                 () => Dimmed(OnFillRaw(), dim), hover, toggle),
-            ChipShell(new TextElement(() => "Off", Color: () => Dimmed(MutedColor(), dim), Width: ChipWidth,
-                    Align: TextAlign.Center, NoWrap: true),
+            ChipShell(new TextElement(offLabel, Color: () => Dimmed(MutedColor(), dim), Width: ChipWidth,
+                    Align: TextAlign.Center, NoWrap: true) { Ellipsize = true },
                 () => Dimmed(OffFillRaw(), dim), hover, toggle)),
             Width: ChipWidth);
     }
@@ -79,8 +82,9 @@ public sealed partial class Plugin
     // ── segmented choice pill (28 px, round) ────────────────────────────────────────────────────────────────────
     // Selected = Primary (accent), the other = Neutral; the label is bold in both, so selecting only changes colours
     // (no Conditional, no reflow). Hugs its label inside a Row. Bare selectable → the 28 px height comes from the strut
-    // spacers (one Row, R4), the round hover from the fill.
-    private HudElement ChoicePill(string label, Func<bool> selected, Action onClick, Func<bool>? dim = null)
+    // spacers (one Row, R4), the round hover from the fill. `label` is live (a catalog Func), so the pill re-hugs a
+    // switched language.
+    private HudElement ChoicePill(Func<string> label, Func<bool> selected, Action onClick, Func<bool>? dim = null)
     {
         var hover = new HoverFlag();
         ColorRgba FillRaw()
@@ -93,7 +97,7 @@ public sealed partial class Plugin
         return new BubbleElement(new SelectableElement(new RowElement(new HudElement[]
             {
                 new SpacerElement(ScopePillPadX, ScopePillHeight),
-                DropBold(new TextElement(() => label, Color: () => Dimmed(LabelRaw(), dim), NoWrap: true, FontSize: 13)
+                DropBold(new TextElement(label, Color: () => Dimmed(LabelRaw(), dim), NoWrap: true, FontSize: 13)
                     { Bold = true }),
                 new SpacerElement(ScopePillPadX, ScopePillHeight),
             }, Gap: 0.01f, Justify: RowJustify.Center),

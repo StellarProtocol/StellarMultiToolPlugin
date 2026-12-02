@@ -78,7 +78,7 @@ public sealed partial class Plugin
     private void InitRewardPopup()
     {
         _rpOn = _cfg.Get<bool>(RpOnKey, RpDefaultOn);
-        _rewardPopupWindow = RegisterWindow("multitool.dailyrewards", "MultiTool: Game UI Tweaks", 8, BuildRewardPopupRoot());
+        _rewardPopupWindow = RegisterWindow("multitool.dailyrewards", "mt.window.gameui", 8, BuildRewardPopupRoot());
         if (_rpOn) StartRpTick();   // at construction → never in world yet → the first world tick defines + polls
     }
 

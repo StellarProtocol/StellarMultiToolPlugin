@@ -43,6 +43,8 @@ public sealed partial class Plugin : IStellarPlugin
     {
         _services = services;
         _cfg = _services.Config.GetSection("settings");
+        // Before every Init*: they build windows whose labels and titles read _loc (Plugin.Loc.cs).
+        InitLocalization();
 
         // Sub-menus are registered as hidden windows with NO launcher tile of their own —
         // they are opened from the single hub window below.
@@ -64,8 +66,9 @@ public sealed partial class Plugin : IStellarPlugin
         if (_cfgLoadDirty) { _cfg.Save(); _cfgLoadDirty = false; }
 
         // The one and only main-menu tile — opens the hub, which links out to the sub-menus (Plugin.Hub.cs).
-        _hubWindow = RegisterWindow("multitool.hub", "MultiTool", 0, BuildHubRoot());
+        _hubWindow = RegisterWindow("multitool.hub", "mt.launcher.title", 0, BuildHubRoot());
         _launchers.Add(_services.Launcher.Register(new LauncherEntry(
+            // Title stays the stable English identity (pinning keys on it); TitleProvider is the live-localized display.
             Title:   "MultiTool",
             IconPng: LoadIconPng(),
             IconKey: null,
@@ -73,6 +76,7 @@ public sealed partial class Plugin : IStellarPlugin
             // MultiTool open fronts — see WindowCenterer.OpenCentred (user-approved Rule 5 exception).
             OnOpen:  () => { _hubWindow.SetVisible(true); _hubWindow.BringToFront(); })
         { Group = LauncherGroup.Plugin,
+          TitleProvider = () => _loc.T("mt.launcher.title"),
           // Gate the MultiTool launcher tile to the in-world phase.
           ShouldShow = () => _services.ClientState.Phase == GamePhase.World }));
 
@@ -107,17 +111,19 @@ public sealed partial class Plugin : IStellarPlugin
     // (x = min(2100, 2540 − width) — still a constant per window, never ScreenWidth-derived). Non-resizable windows take
     // their width from DefaultRect at build time; a saved layout only restores the POSITION (WindowRenderer.SetRect
     // writes sizeDelta only when Resizable), so a changed default width applies even with an old saved layout.
-    private IWindowControl RegisterWindow(string id, string title, int index, HudElement root, float width = 440f)
+    // `titleKey` is a catalog key: Title is captured once, TitleProvider re-localizes the chrome on a language switch.
+    private IWindowControl RegisterWindow(string id, string titleKey, int index, HudElement root, float width = 440f)
     {
         IWindowControl w = null!;
         w = _services.Windows.Register(new WindowRegistration(
             Spec: new WindowSpec(
                 Id:          id,
-                Title:       title,
+                Title:       _loc.T(titleKey),
                 DefaultRect: new WindowRect(MathF.Min(2100f, 2540f - width), 20f + index * 40f, width, 0f),
                 Category:    WindowCategory.Tools,
                 Style:       WindowPanelStyle.GlassMenu)
             { Draggable = true, Closable = true, StartVisible = false,
+              TitleProvider = () => _loc.T(titleKey),
               // In-world only, and hidden during loading screens (Game-Phases-and-Tick-Gating.md §5). Every MultiTool
               // tool is an in-world tool; showing at title/menus left open windows over the login screen after logout.
               // The phase stays World until the login view appears (§4), so logout ALSO hides them (OnLogoutHideWindows).
@@ -147,6 +153,7 @@ public sealed partial class Plugin : IStellarPlugin
         DisposePowerSave();   // exits an active session first: never leave the player throttled / logo-covered
         DisposeRewardPopup();
         DisposeWardrobeMerge();
+        DisposeLocalization();
         foreach (var l in _launchers) l.Dispose();
         foreach (var w in _windows) w.Remove();
     }

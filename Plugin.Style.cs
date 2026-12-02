@@ -142,9 +142,9 @@ public sealed partial class Plugin
         Width: size);
 
     // Tool title block: icon + bold title over the tool's live status line. The hub card and the tool window both
-    // build their status from the SAME builder method, so the two can't drift.
-    private HudElement ToolHeader(Func<byte[]?> icon, string title, HudElement status) =>
-        ToolHeader(icon, () => title, status);
+    // build their status from the SAME builder method, so the two can't drift. `titleKey` = a catalog key (live).
+    private HudElement ToolHeader(Func<byte[]?> icon, string titleKey, HudElement status) =>
+        ToolHeader(icon, L(titleKey), status);
 
     // Live-title variant (the per-player dialog's name, which upgrades from the uid once it resolves).
     private HudElement ToolHeader(Func<byte[]?> icon, Func<string> title, HudElement status) => new RowElement(
@@ -204,14 +204,31 @@ public sealed partial class Plugin
         return new ConditionalElement(enabled, pill, recessed);
     }
 
-    private static HudElement PillLabelRow(Func<string> label, Func<ColorRgba> text, float width) => new RowElement(
-        new HudElement[]
+    private static HudElement PillLabelRow(Func<string> label, Func<ColorRgba> text, float width)
+    {
+        // A fixed label box (pairs, "Add", "Search") ellipsizes a translation that outgrows it instead of widening.
+        var t = new TextElement(label, Color: () => text(), Width: width, Align: TextAlign.Center, NoWrap: true,
+            FontSize: 13) { Bold = true, Ellipsize = width > 0f };
+        return new RowElement(new HudElement[]
         {
             new SpacerElement(PillPadX, PillStrutHeight),
-            new TextElement(label, Color: () => text(), Width: width, Align: TextAlign.Center, NoWrap: true,
-                FontSize: 13) { Bold = true },
+            // `width` is the label's PREFERRED width only, not its drawn width: the weighted Cell reports it as its
+            // preferred (so the pill's natural size and the pair's equal split are unchanged) but takes whatever the
+            // stretched pill leaves, and its force-expand VLG stretches the pinned label to that → the ellipsis cuts at
+            // the pill's real inner width (id "Tambah pemain…" in a ~245 px pair pill was cut at the old 96 px box).
+            // A pill that hugs its natural size ("Add" in a Row, "Search" in its exact-width Cell) gets no slack → same.
+            width > 0f ? new CellElement(t, Weight: 1f) : t,
             new SpacerElement(PillPadX, PillStrutHeight),
         }, Gap: 0.01f, Justify: RowJustify.Center);
+    }
+
+    // A one-line text that takes ALL the width its Row has left and ellipsizes in it ("…" only when truly out of room).
+    // Width 1 = a 1 px PREFERRED width, so the text never competes with its siblings for space (a plain Ellipsize text
+    // has min 0 and shrinks proportionally WITH them — the bold title beside it got squeezed too); the weighted Cell
+    // takes the leftover and its force-expand VLG stretches the text to it (Unity: max(cell width, min)). Use only in a
+    // fixed-width window: the row no longer reports the text's natural width upward.
+    private static HudElement FillEllipsized(TextElement t) =>
+        new CellElement(t with { Width = 1f, NoWrap = true, Ellipsize = true }, Weight: 1f);
 
     // ── rule 22: pressable ≠ disabled ─────────────────────────────────────────────────────────────────────────────
     // Disabled = RECESSED: black @28 % over the surface it sits on (darker than the surface, where a pressable fill is
@@ -248,17 +265,21 @@ public sealed partial class Plugin
     // hint (live), then the children. The Bubble sits directly in the window Column, which force-expands its width → it
     // FILLS the window width instead of hugging (the hug only happens inside a Row), and its padded VLG stretches the
     // inner Column (lists, full-width buttons) to the panel's inner width.
+    // The caption is upper-cased through Upper (Plugin.Loc.cs): once per language / caption change, not per refresh.
     private HudElement SectionPanel(Func<string>? caption, Func<string>? hint, params HudElement[] children)
     {
         var items = new List<HudElement>(children.Length + 1);
         if (caption != null || hint != null)
+        {
+            var upper = caption != null ? Upper(caption) : null;
             items.Add(new RowElement(new HudElement[]
             {
-                new TextElement(() => caption?.Invoke().ToUpperInvariant() ?? "",
+                new TextElement(() => upper?.Invoke() ?? "",
                     Color: () => MutedColor(), NoWrap: true, FontSize: 12) { Bold = true },
                 new SpacerElement(0f),   // flexible: pushes the hint to the right edge
                 new TextElement(() => hint?.Invoke() ?? "", Color: () => MutedColor(), NoWrap: true),
             }, Gap: 6f));
+        }
         items.AddRange(children);
         return new BubbleElement(new ColumnElement(items, Gap: 6f))
         {
@@ -269,11 +290,13 @@ public sealed partial class Plugin
     // An on/off status chip. On = bold text in the chip's fixed (semantic) colour on a ~22% pill of it; off = MenuMuted
     // text on a faint MenuMuted pill (live). Two complete pills (bold can't be toggled live) swapped by a Conditional
     // wrapping the WHOLE pill — never a Conditional inside a bubble's measured child (the bubble re-hug gotcha) — each in
-    // the same fixed-width cell.
-    private HudElement StatusChip(string label, ColorRgba color, Func<bool> on) => new ConditionalElement(on,
-        ChipPill(new TextElement(() => label, Color: () => color, Align: TextAlign.Center, NoWrap: true) { Bold = true },
+    // the same fixed-width cell. The label is live (a catalog Func) and ellipsizes if a translation outgrows the 64 px chip.
+    private HudElement StatusChip(Func<string> label, ColorRgba color, Func<bool> on) => new ConditionalElement(on,
+        ChipPill(new TextElement(label, Color: () => color, Align: TextAlign.Center, NoWrap: true)
+                    { Bold = true, Ellipsize = true },
                  () => color with { A = 0.22f }),
-        ChipPill(new TextElement(() => label, Color: () => MutedColor(), Align: TextAlign.Center, NoWrap: true),
+        ChipPill(new TextElement(label, Color: () => MutedColor(), Align: TextAlign.Center, NoWrap: true)
+                    { Ellipsize = true },
                  () => MutedColor() with { A = 0.15f }));
 
     // The fixed-width cell caps the bubble at ChipWidth (MaxWidth 0 = parent width) and stretches it to exactly that,

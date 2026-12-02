@@ -17,9 +17,10 @@ public sealed partial class Plugin
 
     private sealed class HubTool
     {
-        public string               Title    = "";
+        public Func<string>         Title    = () => "";   // live catalog label (L(key))
         public Func<byte[]?>        Icon     = () => null;
         public Func<HudElement>     Status   = null!;   // the same builder the tool window's header uses
+        public Func<string>?        TitleTail;          // muted text right after the bold title ("· 16"), or null
         public IWindowControl       Window   = null!;
         public WindowCenterer       Centerer = null!;   // re-centres Window on the hub's current centre (WindowCenterer.cs)
     }
@@ -47,18 +48,19 @@ public sealed partial class Plugin
 
     private void BuildHubTools()
     {
-        AddHubTool("Mute Instruments",    BandMuteIconPng,   BandMuteStatus,   _bandMuteWindow);
-        AddHubTool("Auto-Accept Invites", AutoAcceptIconPng, InviteStatusCompact, _inviteWindow);
-        AddHubTool("Language & Text",     LanguageIconPng,   LanguageStatus,   _languageWindow);
-        AddHubTool("Performance",         PerformanceIconPng, PerformanceHubStatus, _effectWindow);
-        AddHubTool("Power Saving",        PowerSaveIconPng,  PowerSaveStatus,  _powerSaveWindow);
-        AddHubTool("Game UI Tweaks",      GameUiIconPng, GameUiStatus,     _rewardPopupWindow);
+        AddHubTool("mt.tool.bandmute",    BandMuteIconPng,   BandMuteStatus,   _bandMuteWindow);
+        AddHubTool("mt.tool.autoaccept",  AutoAcceptIconPng, InviteStatusCompact, _inviteWindow, InviteStatusTailCompact);
+        AddHubTool("mt.tool.language",    LanguageIconPng,   LanguageStatus,   _languageWindow);
+        AddHubTool("mt.tool.performance", PerformanceIconPng, PerformanceHubStatus, _effectWindow);
+        AddHubTool("mt.tool.powersave",   PowerSaveIconPng,  PowerSaveStatus,  _powerSaveWindow);
+        AddHubTool("mt.tool.gameui",      GameUiIconPng, GameUiStatus,     _rewardPopupWindow);
     }
 
-    private void AddHubTool(string title, Func<byte[]?> icon, Func<HudElement> status, IWindowControl window) =>
+    private void AddHubTool(string titleKey, Func<byte[]?> icon, Func<HudElement> status, IWindowControl window,
+                            Func<string>? titleTail = null) =>
         _hubTools.Add(new HubTool
         {
-            Title = title, Icon = icon, Status = status, Window = window,
+            Title = L(titleKey), Icon = icon, Status = status, Window = window, TitleTail = titleTail,
             Centerer = new WindowCenterer(_services.Framework, window, HubWindowCentre),
         });
 
@@ -109,23 +111,57 @@ public sealed partial class Plugin
     // with the window opacity). Bubble fill, sitting directly in the Column → full width, around a SelectableElement row, so the
     // selectable's default hover wash covers the whole card. Bubble OUTSIDE the selectable on purpose: a bubble wrapped
     // IN a selectable gets a full-width chip painted behind it (WindowBuilder-Patterns.md §BubbleElement).
-    private HudElement HubCard(HubTool t) => new BubbleElement(new SelectableElement(
-        new RowElement(new HudElement[]
-        {
-            IconBox(t.Icon, ToolIconSize),
-            new ColumnElement(new HudElement[]
-            {
-                new TextElement(() => t.Title, Color: () => TextColor(), Emphasis: true, NoWrap: true),
-                t.Status(),
-            }, Gap: 2f),
-            new SpacerElement(0f),   // flexible: pushes the chevron to the right edge
-            // Bold (styled/TMP path) so FontSize applies, and a glyph missing from the plain menu font can't fall back
-            // to a taller OS font and grow the row.
-            new TextElement(() => "›", Color: () => MutedColor(), NoWrap: true, FontSize: 18) { Bold = true },
-            new SpacerElement(2f, HubCardStrut),   // right margin + the height strut that pins every card to HubCardHeight
-        }, Gap: 10f),
-        OnClick: () => OpenHubTool(t)))
+    //
+    // The › is ALWAYS visible (every card, every language): the icon, chevron and margin are fixed-width, so the weighted
+    // text Cell is the only thing that gives way — it fills the space between them (it replaces the old flexible spacer)
+    // and the title / status text ellipsize inside it. A long translated status (ja / fil Performance) ran under the ›.
+    // Text statuses get Ellipsize here; a chip-row status (Auto-Accept, Language) is fixed-width pills and can't shrink.
+    private const float HubChevronW = 10f;   // > the bold-18 "›" glyph; right-aligned, so the glyph sits where it always did
+
+    private HudElement HubCard(HubTool t)
     {
-        FillColorFn = () => Fade(CardColor()), PaddingX = 0f, PaddingY = 0f,
-    };
+        var status = t.Status();
+        if (status is TextElement s) status = s with { Ellipsize = true };   // the tool window's header keeps its own
+        return new BubbleElement(new SelectableElement(
+            new RowElement(new HudElement[]
+            {
+                IconBox(t.Icon, ToolIconSize),
+                new CellElement(new ColumnElement(new HudElement[]
+                {
+                    HubCardTitle(t),
+                    status,
+                }, Gap: 2f), Weight: 1f),
+                // Bold (styled/TMP path) so FontSize applies, and a glyph missing from the plain menu font can't fall back
+                // to a taller OS font and grow the row. Fixed-width cell → the text cell can never squeeze it.
+                new CellElement(new TextElement(() => "›", Color: () => MutedColor(), Align: TextAlign.Right, NoWrap: true,
+                    FontSize: 18) { Bold = true }, Width: HubChevronW),
+                new SpacerElement(2f, HubCardStrut),   // right margin + the height strut that pins every card to HubCardHeight
+            }, Gap: 10f),
+            OnClick: () => OpenHubTool(t)))
+        {
+            FillColorFn = () => Fade(CardColor()), PaddingX = 0f, PaddingY = 0f,
+        };
+    }
+
+    // The bold title, or (a card with a TitleTail: Auto-Accept's "· 16", approved design A) title + muted tail on one
+    // line, the tail right after the title. The Row sits in the weighted text cell's Column (force-expand width = the
+    // cell width), so a long title still ellipsizes before the ›. Only the title may give way: every Text has minWidth 0
+    // and a squeezed Row shrinks its children proportionally (WindowBuilder-Patterns.md "fill-and-ellipsize"), which
+    // would cut the count too — so the tail sits in a transparent, unpadded Bubble, whose width solver pins
+    // min = preferred = its natural width (bubbles never shrink). Not FillEllipsized: a weighted title cell would push
+    // the count to the card's right edge instead of beside the title.
+    private static readonly ColorRgba HubClear = new(0f, 0f, 0f, 0f);
+    private const float HubTitleTailMaxWidth = 150f;   // explicit cap (a MaxWidth-0 bubble caps at its parent's width)
+
+    private HudElement HubCardTitle(HubTool t)
+    {
+        var title = new TextElement(t.Title, Color: () => TextColor(), Emphasis: true, NoWrap: true) { Ellipsize = true };
+        if (t.TitleTail == null) return title;
+        return new RowElement(new HudElement[]
+        {
+            title,
+            new BubbleElement(new TextElement(t.TitleTail, Color: () => MutedColor(), NoWrap: true))
+                { FillColor = HubClear, PaddingX = 0f, PaddingY = 0f, MaxWidth = HubTitleTailMaxWidth },
+        }, Gap: 4f);
+    }
 }

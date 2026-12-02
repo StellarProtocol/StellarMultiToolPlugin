@@ -25,7 +25,7 @@ public sealed partial class Plugin
 
     private void InitInviteClearConfirm()
     {
-        _invClearWindow = RegisterWindow("multitool.inviteclearconfirm", "MultiTool: Clear list?", 5,
+        _invClearWindow = RegisterWindow("multitool.inviteclearconfirm", "mt.window.clear", 5,
             BuildInviteClearRoot(), InviteClearWidth);
         _invClearCenter = new WindowCenterer(_services.Framework, _invClearWindow, InviteMainWindowCentre);
     }
@@ -89,10 +89,16 @@ public sealed partial class Plugin
     {
         SectionPanel(null, null,
             // Live N: re-read each frame, so it matches the roster even if it changed while the confirm was open.
-            new TextElement(() => $"Remove all {_invRosterView.Count} players?", Emphasis: true),
-            MutedLine(() => "Their Party, Social and Leader settings are deleted too. This can't be undone.")),
+            new TextElement(ClearQuestion, Emphasis: true),
+            MutedLine(L("mt.clear.detail"))),
         PillPair(
-            DangerButton(() => "Clear all", ConfirmClearAllInviteLists, PillPairWidth),
-            NeutralButton(() => "Cancel", CloseInviteClearConfirm, PillPairWidth)),
+            DangerButton(L("mt.aa.clearAll"), ConfirmClearAllInviteLists, PillPairWidth),
+            NeutralButton(L("mt.common.cancel"), CloseInviteClearConfirm, PillPairWidth)),
     }, Gap: 8f);
+
+    // "Remove all N players?", rebuilt only when N or the language changes.
+    private LocByInt? _invClearQuestion;
+
+    private string ClearQuestion() =>
+        (_invClearQuestion ??= new LocByInt(n => _loc.TFormat("mt.clear.question", n))).Get(_langGen, _invRosterView.Count);
 }
