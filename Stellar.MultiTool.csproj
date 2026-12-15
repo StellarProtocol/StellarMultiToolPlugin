@@ -30,6 +30,7 @@
     <EmbeddedResource Include="Resources/icon-performance.png" LogicalName="Stellar.MultiTool.icon-performance.png" />
     <EmbeddedResource Include="Resources/icon-powersave.png" LogicalName="Stellar.MultiTool.icon-powersave.png" />
     <EmbeddedResource Include="Resources/icon-gameui.png" LogicalName="Stellar.MultiTool.icon-gameui.png" />
+    <EmbeddedResource Include="Resources/icon-dungeon.png" LogicalName="Stellar.MultiTool.icon-dungeon.png" />
   </ItemGroup>
 
   <!-- UI text catalogs (Plugin.Loc.cs). The framework auto-discovers Stellar.<AssemblyName>.Lang.<locale>.json. -->
