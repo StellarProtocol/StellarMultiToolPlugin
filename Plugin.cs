@@ -23,6 +23,8 @@ namespace Stellar.MultiTool;
 //     pill; a native Exit button leaves it (Plugin.PowerSave.cs, moved from MahiruUtility 2026-11-15).
 //   • Auto-close reward popup — closes the daily monthly-card popup after sending its "seen" ack, so it stops
 //     re-showing every login (Plugin.RewardPopup.cs). Logic only for now (default off, no hub card yet).
+//   • Dungeon — the result screen's Leave button at once / auto leave, skip the start countdown screen, skip cutscenes
+//     (+ small HUD countdown cards). Contributed by EGYN; ported from Experiment (Plugin.Dungeon.cs).
 //
 // Adding a tool:
 //   1. Put it in its own partial `Plugin.<Feature>.cs` with an `Init<Feature>()` that registers its window via
@@ -59,6 +61,7 @@ public sealed partial class Plugin : IStellarPlugin
         InitPowerSave();      // Power Saving: screensaver hotkey + window (Plugin.PowerSave.cs)
         InitRewardPopup();    // Auto-close the daily monthly-card popup (+ seen-ack); + Game UI window (Plugin.RewardPopup.cs)
         InitWardrobeMerge();  // Game UI: Wardrobe clothes + accessory slots side by side (Plugin.WardrobeMerge.cs)
+        InitDungeon();        // Dungeon: leave options, start countdown skip, cutscene skip + HUD cards (Plugin.Dungeon.cs)
 
         // Load-time migrations above only STAGE (Set) and raise _cfgLoadDirty; persist them with ONE save here. Each
         // Init saving on its own meant back-to-back writes, and the framework's single-thread writer has no retry on
@@ -153,6 +156,7 @@ public sealed partial class Plugin : IStellarPlugin
         DisposePowerSave();   // exits an active session first: never leave the player throttled / logo-covered
         DisposeRewardPopup();
         DisposeWardrobeMerge();
+        DisposeDungeon();     // flags off (wrappers pass through), retry/polls stopped, a pending delay save flushed
         DisposeLocalization();
         foreach (var l in _launchers) l.Dispose();
         foreach (var w in _windows) w.Remove();
