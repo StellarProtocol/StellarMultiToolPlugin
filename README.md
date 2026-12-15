@@ -18,7 +18,7 @@ The plugin builds against the published SDK from NuGet.org, so you don't need a 
 dotnet build -c Release
 ```
 
-Requires Stellar framework 2.28.0 or newer. For a local deploy, copy `Local.props.example` to `Local.props` and set `GameInstallDir`.
+Requires Stellar framework 2.33.0 or newer. For a local deploy, copy `Local.props.example` to `Local.props` and set `GameInstallDir`.
 
 ## Release
 
