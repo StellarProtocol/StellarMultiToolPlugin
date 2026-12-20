@@ -239,5 +239,8 @@ public sealed partial class Plugin
     vm.__stellarMtBeginSettleInstalled = true
   end
 end)");
+        // Tag / HideSeek has its own result views and never reaches BeginDungeonSettle (Plugin.DungeonLeave.Tag.cs).
+        // Same install-only-when-ON rule; it reads the flags written just above.
+        if (instant || auto) InstallTagLeaveHook();
     }
 }
