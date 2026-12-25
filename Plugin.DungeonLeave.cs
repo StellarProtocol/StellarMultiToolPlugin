@@ -58,10 +58,16 @@ public sealed partial class Plugin
     private const string LeaveDelayKey   = "dungeon_auto_leave_delay";
 
     private bool _instantLeave;
-    private bool _autoLeave;
+    private bool _autoLeave;           // the SAVED switch; AutoLeaveOn is what actually runs
     private int  _autoLeaveDelaySec;   // 0..10 s, whole seconds
 
-    private bool LeaveOptionsOn => _instantLeave || _autoLeave;
+    // Auto leave is a sub-switch of Show Leave (approved prototype multitool-dungeon-autoleave-lock.html): it only takes
+    // effect while Show Leave is ON. The saved _autoLeave is KEPT when Show Leave goes off, so turning Show Leave back on
+    // restores it as it was (same as the cutscene HUD sub-switch). THIS is what SetLeaveFlags pushes to the Lua hooks
+    // (hero + Tag), so auto leave can never fire while Show Leave is off.
+    private bool AutoLeaveOn => _instantLeave && _autoLeave;
+
+    private bool LeaveOptionsOn => _instantLeave || AutoLeaveOn;   // == _instantLeave; spelled out for the reader
 
     // Called from InitDungeon (before its retry check, which also covers these options).
     private void InitDungeonLeave()
@@ -84,8 +90,8 @@ public sealed partial class Plugin
         _instantLeave = on;
         _cfg.Set<bool>(LeaveInstantKey, on);
         _cfg.Save();
-        _services.Log.Info($"[Dungeon] show Leave immediately {(on ? "on" : "off")}");
-        AfterLeaveOptionChanged();
+        _services.Log.Info($"[Dungeon] show Leave immediately {(on ? "on" : "off")} (auto leave effective {(AutoLeaveOn ? "on" : "off")})");
+        AfterLeaveOptionChanged();   // re-pushes BOTH flags: the effective auto leave follows Show Leave
     }
 
     private void ApplyAutoLeave(bool on)
@@ -94,7 +100,7 @@ public sealed partial class Plugin
         _autoLeave = on;
         _cfg.Set<bool>(LeaveAutoKey, on);
         _cfg.Save();
-        _services.Log.Info($"[Dungeon] auto leave {(on ? "on" : "off")} (delay {_autoLeaveDelaySec} s)");
+        _services.Log.Info($"[Dungeon] auto leave {(on ? "on" : "off")} (effective {(AutoLeaveOn ? "on" : "off")}, delay {_autoLeaveDelaySec} s)");
         AfterLeaveOptionChanged();
     }
 
@@ -107,7 +113,7 @@ public sealed partial class Plugin
         _autoLeaveDelaySec = sec;
         _cfg.Set<int>(LeaveDelayKey, sec);
         ScheduleDgDelaySave();
-        if (_autoLeave) SetLeaveFlags();   // the delay only matters while auto leave is on; it's re-sent when turned on
+        if (AutoLeaveOn) SetLeaveFlags();   // the delay only matters while auto leave is effective; re-sent when it becomes so
     }
 
     private void AfterLeaveOptionChanged()
@@ -116,7 +122,7 @@ public sealed partial class Plugin
         if (DgNeedsApply && !_services.Lua.Ready) StartDgRetry();
     }
 
-    private void SetLeaveFlags() => SetLeaveFlagsRaw(_instantLeave, _autoLeave, _autoLeaveDelaySec);
+    private void SetLeaveFlags() => SetLeaveFlagsRaw(_instantLeave, AutoLeaveOn, _autoLeaveDelaySec);
 
     // The guarded install + flag write. Verbatim string so Lua braces stay literal; only the two booleans and the int
     // are concatenated. Installs only when an option is ON (so a user who never enables them never gets the wrappers);

@@ -5,10 +5,12 @@ using Stellar.Abstractions.Services;
 namespace Stellar.MultiTool;
 
 // UI for the Dungeon tool (mechanisms: Plugin.Dungeon.cs and its partials). Built to the approved prototype
-// _scratch\prototypes\multitool-dungeon.html (+ the credit footer, option A of multitool-dungeon-credit.html):
+// _scratch\prototypes\multitool-dungeon.html (+ the credit footer, option A of multitool-dungeon-credit.html, + the
+// Auto-leave lock of multitool-dungeon-autoleave-lock.html):
 // a "Dungeon" hub card (last) + this window = ToolHeader (icon, title, live "N on" / "All off"), three SectionPanels —
-// RESULT SCREEN (description, two switches, the "Leave after: N s" slider row enabled only with Auto leave, a muted range
-// note), START COUNTDOWN (description, one switch), CUTSCENES (description, one switch, the indented "Show cutscene
+// RESULT SCREEN (description, the "Show Leave button immediately" switch, then INDENTED under it: the "Auto leave
+// dungeon" sub-switch — disabled and dimmed while Show Leave is off, its saved value kept — the "Leave after: N s" slider
+// row enabled only while Auto leave is effective (Show Leave AND Auto leave), and its muted range note), START COUNTDOWN (description, one switch), CUTSCENES (description, one switch, the indented "Show cutscene
 // countdown on HUD" sub-switch — disabled and dimmed while Skip cutscenes is off — and its indented muted note) — then a
 // full-width Neutral "Close" and the muted, centred "Contributed by EGYN" line. The window auto-sizes (height 0).
 public sealed partial class Plugin
@@ -23,9 +25,18 @@ public sealed partial class Plugin
         SectionPanel(L("mt.dungeon.result"), null,
             new TextElement(L("mt.dungeon.result.desc"), Color: () => MutedColor()),
             InviteToggleRow("mt.dungeon.result.instant", () => _instantLeave, ApplyInstantLeave),
-            InviteToggleRow("mt.dungeon.result.auto", () => _autoLeave, ApplyAutoLeave),
+            // Auto leave = a sub-switch of Show Leave (same pattern as the cutscene HUD sub-switch below). The toggle
+            // shows the SAVED value; what runs is AutoLeaveOn (Plugin.DungeonLeave.cs).
             new RowElement(new HudElement[]
             {
+                new SpacerElement(DgSubIndent, 0f),
+                new ToggleElement(Label: () => "", Get: () => _autoLeave, Set: ApplyAutoLeave,
+                    Enabled: () => _instantLeave),
+                new TextElement(L("mt.dungeon.result.auto"), Color: () => Dimmed(TextColor(), DgAutoSubDim)),
+            }, Gap: 6f),
+            new RowElement(new HudElement[]
+            {
+                new SpacerElement(DgSubIndent, 0f),
                 new CellElement(new TextElement(DgDelayText, Color: () => Dimmed(TextColor(), DgDelayDim), NoWrap: true)
                     { Ellipsize = true }, Width: DgDelayLabelW),
                 // Flexible cell so the slider takes the leftover width (fixed cells alone collapse it to a pill).
@@ -33,9 +44,15 @@ public sealed partial class Plugin
                     Get: () => _autoLeaveDelaySec,
                     Set: ApplyAutoLeaveDelay,
                     Min: 0f, Max: 10f,
-                    Enabled: () => _autoLeave), Weight: 1f),
+                    Enabled: () => AutoLeaveOn), Weight: 1f),
             }, Gap: 6f),
-            new TextElement(L("mt.dungeon.result.delayNote"), Color: () => MutedColor())),
+            new RowElement(new HudElement[]
+            {
+                new SpacerElement(DgSubIndent, 0f),
+                // Weighted cell so the note wraps inside the indented width instead of widening the window.
+                new CellElement(new TextElement(L("mt.dungeon.result.delayNote"),
+                    Color: () => Dimmed(MutedColor(), DgDelayDim)), Weight: 1f),
+            }, Gap: 6f)),
         SectionPanel(L("mt.dungeon.start"), null,
             new TextElement(L("mt.dungeon.start.desc"), Color: () => MutedColor()),
             InviteToggleRow("mt.dungeon.start.toggle", () => _startSkip, ApplyStartSkip)),
@@ -66,7 +83,8 @@ public sealed partial class Plugin
         }, Justify: RowJustify.Center),
     }, Gap: 8f);
 
-    private bool DgDelayDim() => !_autoLeave;
+    private bool DgAutoSubDim() => !_instantLeave;
+    private bool DgDelayDim() => !AutoLeaveOn;
     private bool DgCutSubDim() => !_cutsceneDisable;
 
     // "Leave after: N s", rebuilt only when the delay or the language changes.

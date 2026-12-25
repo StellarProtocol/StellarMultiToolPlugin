@@ -97,8 +97,9 @@ public sealed partial class Plugin
 
     // ── status (hub card + window header) ─────────────────────────────────────────────────────────────────────────
     // N = the four main switches (the HUD sub-switch is a display option, not counted — approved prototype).
+    // Auto leave counts only while effective: it needs Show Leave ON (AutoLeaveOn, Plugin.DungeonLeave.cs).
     private int DungeonOnCount() =>
-        (_instantLeave ? 1 : 0) + (_autoLeave ? 1 : 0) + (_startSkip ? 1 : 0) + (_cutsceneDisable ? 1 : 0);
+        (_instantLeave ? 1 : 0) + (AutoLeaveOn ? 1 : 0) + (_startSkip ? 1 : 0) + (_cutsceneDisable ? 1 : 0);
 
     // Rebuilt only when the count or the language changes (status Funcs are polled every refresh).
     private LocByInt? _dungeonStatusText;
