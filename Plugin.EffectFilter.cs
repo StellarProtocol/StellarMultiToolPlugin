@@ -7,7 +7,7 @@ namespace Stellar.MultiTool;
 // Effect Filter: skip loading other players' skill effects (mechanism + rule: EffectFilterPatch.cs; window:
 // Plugin.EffectFilterWindow.cs). This partial owns the settings, the lazy patch install and a 1 s tick.
 //
-// The tick (Framework.Update + accumulator — SDK 2.28 has no IFramework.Every) and the SceneChanged / Logout /
+// The tick (Framework.Update + accumulator; IFramework.Every would also do — it lives on the inherited IFrameworkTiming) and the SceneChanged / Logout /
 // CombatState handlers are SUBSCRIBED only while some setting can hide (SyncEffSubscriptions) — otherwise the filter is
 // fully inert. The tick refreshes the world gate at 10 Hz; at 1 Hz it refreshes my uuid + the entity-manager wrapper,
 // re-evaluates Active (scope = dungeon run id), retries the install every 10 s until the game types bind, and flushes

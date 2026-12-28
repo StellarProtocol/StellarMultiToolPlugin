@@ -9,15 +9,15 @@
     <NoWarn>CS8632;CS8765</NoWarn>
     <RootNamespace>Stellar.MultiTool</RootNamespace>
     <AssemblyName>Stellar.MultiTool</AssemblyName>
-    <Version>1.4.0</Version>
+    <Version>1.5.0</Version>
     <Deterministic>true</Deterministic>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Stellar.Abstractions"       Version="2.28.0" />
-    <PackageReference Include="Stellar.PluginContracts"    Version="2.28.0" />
-    <PackageReference Include="Stellar.Plugin.InteropRefs" Version="2.28.0" />
+    <PackageReference Include="Stellar.Abstractions"       Version="2.33.0" />
+    <PackageReference Include="Stellar.PluginContracts"    Version="2.33.0" />
+    <PackageReference Include="Stellar.Plugin.InteropRefs" Version="2.33.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -30,6 +30,7 @@
     <EmbeddedResource Include="Resources/icon-performance.png" LogicalName="Stellar.MultiTool.icon-performance.png" />
     <EmbeddedResource Include="Resources/icon-powersave.png" LogicalName="Stellar.MultiTool.icon-powersave.png" />
     <EmbeddedResource Include="Resources/icon-gameui.png" LogicalName="Stellar.MultiTool.icon-gameui.png" />
+    <EmbeddedResource Include="Resources/icon-dungeon.png" LogicalName="Stellar.MultiTool.icon-dungeon.png" />
   </ItemGroup>
 
   <!-- UI text catalogs (Plugin.Loc.cs). The framework auto-discovers Stellar.<AssemblyName>.Lang.<locale>.json. -->

@@ -27,9 +27,9 @@ public sealed partial class Plugin
 
     private readonly List<HubTool> _hubTools = new();
 
-    // More cards than this → the card column scrolls at a fixed height that fits exactly this many cards. 6 = every
-    // release card (Game UI made it 6), so the release hub never scrolls; it grows with its content.
-    private const int   HubMaxVisibleCards = 6;
+    // More cards than this → the card column scrolls at a fixed height that fits exactly this many cards. 7 = every
+    // release card (Dungeon made it 7), so the release hub never scrolls; it grows with its content.
+    private const int   HubMaxVisibleCards = 7;
     // Card pitch, PINNED for every card: a HubCardStrut-tall spacer in the card row (rows align MiddleLeft, so the icon
     // and text stay vertically centred) + the SelectableElement's 4px vertical padding each side = 56. Pinned because the
     // cards differ naturally (in-game: Mute 48px vs Auto-Accept 56px — the chip row is taller than plain status text),
@@ -54,6 +54,7 @@ public sealed partial class Plugin
         AddHubTool("mt.tool.performance", PerformanceIconPng, PerformanceHubStatus, _effectWindow);
         AddHubTool("mt.tool.powersave",   PowerSaveIconPng,  PowerSaveStatus,  _powerSaveWindow);
         AddHubTool("mt.tool.gameui",      GameUiIconPng, GameUiStatus,     _rewardPopupWindow);
+        AddHubTool("mt.tool.dungeon",     DungeonIconPng,    DungeonStatus,    _dungeonWindow);
     }
 
     private void AddHubTool(string titleKey, Func<byte[]?> icon, Func<HudElement> status, IWindowControl window,
