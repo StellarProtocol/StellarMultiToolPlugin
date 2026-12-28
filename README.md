@@ -11,6 +11,8 @@ A StellarResonance plugin with small quality-of-life tools, all in one hub windo
 
 ![The MultiTool hub](docs/hub.png)
 
+![The Dungeon tool](docs/dungeon.png)
+
 ## Build
 
 The plugin builds against the published SDK from NuGet.org, so you don't need a framework checkout or a game install:
